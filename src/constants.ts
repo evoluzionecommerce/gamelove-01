@@ -1,7 +1,11 @@
-// Costanti condivise: griglia, misure della stanza e palette colori.
+// Costanti condivise: griglia, misure della stanza e colori "tecnici".
+// I colori di mobili, pavimento e pareti NON stanno qui: stanno nella
+// tavolozza unica in `palette.ts`.
 // Tutto ciò che "si regola" sta qui, così il resto del codice resta pulito.
 
 /** Numero di celle per lato (la stanza è GRID_SIZE x GRID_SIZE). */
+import type { RoomColors } from './grid';
+
 export const GRID_SIZE = 8;
 
 /** Lato di una cella in unità del mondo 3D (1 unità = 1 cella). */
@@ -14,27 +18,26 @@ export const WALL_HEIGHT = 3;
 export const WALL_THICKNESS = 0.2;
 export const FLOOR_THICKNESS = 0.2;
 
-/** Palette low-poly pastello. */
+/** Colori della stanza appena aperto il gioco (nomi della tavolozza). */
+export const DEFAULT_ROOM_COLORS: RoomColors = {
+  floor: 'sabbia',
+  wallLeft: 'menta',
+  wallRight: 'lilla',
+};
+
+/**
+ * Colori "tecnici": sfondo, luci ed evidenziazioni. Non sono colori di oggetti,
+ * quindi non fanno parte della tavolozza e il giocatore non li cambia.
+ */
 export const COLORS = {
   background: 0xf6efe6,
-  floor: 0xf0dfc4,
-  floorSide: 0xd4bc9a,
-  gridLine: 0xa88d6a,
-  wallLeft: 0xcfe8dc,
-  wallBack: 0xe6dcf2,
   skyLight: 0xfff6ec,
   groundLight: 0xd8c8b4,
   sunLight: 0xffffff,
-  /** Evidenziazione della cella sotto il mouse: libera / occupata. */
+  /** Evidenziazione delle celle sotto il mobile in mano: libera / occupata. */
   highlightFree: 0xfff3a8,
   highlightBusy: 0xf08a8a,
 } as const;
-
-/** Colori pastello dei cubi posati (si alternano a ogni clic). */
-export const ITEM_COLORS = [0xf7b7a3, 0xa8d8c8, 0xc5b8e8, 0xf9d98c, 0x9fc9eb, 0xf4b6cf] as const;
-
-/** Lato del cubo, un po' più piccolo della cella per lasciare respiro. */
-export const CUBE_SIZE = 0.78;
 
 /** Durata dell'animazione "pop" quando compare un oggetto, in secondi. */
 export const POP_DURATION = 0.28;

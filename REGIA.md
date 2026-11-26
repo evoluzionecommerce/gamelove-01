@@ -53,8 +53,8 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 
 | # | Scelta | Opzioni | Consiglio PM | Stato |
 |---|--------|---------|--------------|-------|
-| D1 | Colore degli oggetti | No / Tavolozza / Colore libero | Tavolozza di 8-12 colori armonici | PROPOSTA |
-| D2 | Pavimento e pareti | Fissi / Materiali e colori a scelta | A scelta (legno, piastrelle, moquette...) | PROPOSTA |
+| D1 | Colore degli oggetti | No / Tavolozza / Colore libero | Tavolozza unica di colori standard per tutti gli elementi (12 colori, niente colore libero) | DECISA |
+| D2 | Pavimento e pareti | Fissi / Materiali e colori a scelta | Colori a scelta dalla stessa tavolozza unica dei mobili (materiali come legno o piastrelle: eventuale extra futuro) | DECISA |
 | D3 | Luce | Fissa / Giorno-notte / Lampade che illuminano | Fissa all'inizio, giorno-notte come "bonus wow" | APERTA |
 
 ### E. Stile e sensazioni
@@ -123,4 +123,13 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - Istruzioni in alto a sinistra che cambiano in base a cosa stai facendo.
   - Codice nuovo: `src/catalog.ts` (il catalogo, solo dati: un mobile = una riga), `src/models.ts` (forme low-poly da box e cilindri, si adattano alla misura: qui entreranno i modelli veri in Fase 5), `src/ui.ts` (barra, istruzioni, icone). `src/grid.ts` ora sa togliere oggetti e ricorda mobile, posizione e rotazione. `src/placement.ts` riscritto (fantasma, rotazione, sposta, elimina).
   - Nota per dopo: ricaricando la pagina la stanza si svuota (arriva il salvataggio in Fase 4). La barra copre un pezzetto dell'angolo davanti della stanza con finestre basse: da sistemare insieme al problema dello zoom.
-- PROSSIMO PASSO: Fase 3 in una nuova chat — personalizzazione: colori dei mobili (tavolozza), pavimento e pareti.
+- 2026-11-26 — **Fase 3 COMPLETATA.** Si colorano mobili, pavimento e pareti con un'unica tavolozza di "colori standard".
+  - Tavolozza unica in `src/palette.ts`: 12 colori con nome (crema, sabbia, nocciola, cacao, ardesia come neutri; pesca, rosa, lilla, cielo, menta, salvia, limone come pastelli). È l'unico posto del gioco dove sono scritti i colori di mobili, pavimento e pareti; altrove si usa solo il nome (l'id).
+  - Nella barra, a destra, la sezione "Colori" con i 12 campioni. Due modi di usarla:
+    - con un mobile in mano, clic su un colore = il mobile cambia colore prima di posarlo; il catalogo se lo ricorda (l'icona nella barra prende quel colore e i prossimi mobili uguali escono così);
+    - a mani libere, clic su un colore (o tasto P) = prendi il **pennello**: clic su un mobile, sul pavimento o su una parete per dipingerlo. Passando sopra, la cosa che verrà dipinta si illumina e il cursore diventa un pennello del colore scelto. Esc o clic destro posa il pennello; clic sullo stesso colore anche.
+  - Regola dei mobili a più parti: il colore scelto va sulla parte principale (coperta, divano, piano del tavolo, seduta, foglie, libreria); i dettagli (cuscini, braccioli, pieghe) sono lo stesso colore schiarito o scurito; legno, materasso, terra e vaso restano neutri fissi della tavolozza (nocciola, crema, cacao, pesca).
+  - Pavimento: i bordi della lastra e le linee della griglia seguono il colore scelto, un po' più scuri. Pareti: mostrate un po' schiarite perché stanno in ombra (altrimenti sembrerebbero grigie).
+  - Stato: in `src/grid.ts` ogni mobile posato ricorda il suo colore come nome della tavolozza; lì ci sono anche i colori di pavimento, parete sinistra e parete destra. Tutto pronto per il salvataggio della Fase 4.
+  - Colori "tecnici" rimasti in `constants.ts`: sfondo, luci, evidenziazione delle celle. Non sono colori di oggetti, il giocatore non li cambia.
+- PROSSIMO PASSO: Fase 4 in una nuova chat — memoria: salvataggio automatico nel browser, annulla/ripeti.

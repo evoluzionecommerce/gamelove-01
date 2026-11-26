@@ -1,17 +1,21 @@
 // Interazione col mouse e la tastiera: tenere un mobile "in mano" (anteprima
-// fantasma), ruotarlo, posarlo, riprenderlo, eliminarlo.
+// fantasma), ruotarlo, posarlo, riprenderlo, eliminarlo, colorarlo col pennello.
 // Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica di conseguenza.
 import * as THREE from 'three';
 import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, cellToWorld } from './constants';
-import { findEntry, type CatalogEntry } from './catalog';
+import { CATALOG, findEntry, type CatalogEntry } from './catalog';
 import { buildModel } from './models';
-import { Grid, footprintCells, footprintSize, type Cell, type PlacedItem, type Rotation } from './grid';
+import { Grid, footprintCells, footprintSize, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
+import { paletteCss, type PaletteId } from './palette';
+import type { Room } from './room';
 
 /** Cosa sta facendo il giocatore in questo momento. */
 export type Tool =
   | { kind: 'idle' }
-  | { kind: 'holding'; entry: CatalogEntry; rotation: Rotation; movingFrom: PlacedItem | null }
-  | { kind: 'erase' };
+  | { kind: 'holding'; entry: CatalogEntry; rotation: Rotation; color: PaletteId; movingFrom: PlacedItem | null }
+  | { kind: 'erase' }
+  /** Pennello: un clic su mobile, pavimento o parete lo colora con `color`. */
+  | { kind: 'paint'; color: PaletteId };
 
 export interface PlacementState {
   tool: Tool['kind'];
@@ -19,6 +23,10 @@ export interface PlacementState {
   entryId: string | null;
   /** Vero se il mobile in mano era già posato e lo stiamo spostando. */
   moving: boolean;
+  /** Colore del mobile in mano o del pennello (null se nessuno dei due). */
+  color: PaletteId | null;
+  /** Con che colore esce ogni mobile del catalogo (l'ultimo scelto). */
+  entryColors: Readonly<Record<string, PaletteId>>;
 }
 
 export interface Placement {
@@ -28,6 +36,13 @@ export interface Placement {
   selectEntry(id: string): void;
   /** Accende o spegne la gomma. */
   toggleEraser(): void;
+  /**
+   * Clic su un colore della tavolozza: con un mobile in mano lo tinge,
+   * altrimenti prende il pennello di quel colore (stesso colore = posa il pennello).
+   */
+  chooseColor(color: PaletteId): void;
+  /** Prende o posa il pennello (con l'ultimo colore usato). */
+  togglePaint(): void;
   /** Avvisa quando cambia lo strumento (per aggiornare la barra e le istruzioni). */
   onChange(listener: (state: PlacementState) => void): void;
 }
@@ -35,22 +50,27 @@ export interface Placement {
 interface Anim {
   object: THREE.Object3D;
   elapsed: number;
-  kind: 'pop' | 'vanish';
+  kind: 'pop' | 'vanish' | 'bump';
 }
 
 const VANISH_DURATION = 0.16;
+/** Piccolo "saltello" quando un mobile cambia colore. */
+const BUMP_DURATION = 0.24;
 /** Colori dell'evidenziazione al passaggio del mouse (si sommano al colore del mobile). */
 const HOVER_GLOW = 0x4a4028;
 const ERASE_GLOW = 0x9a2020;
+/** Bagliore leggero su pavimento e pareti quando ci passa sopra il pennello. */
+const SURFACE_GLOW = 0x2a2418;
 
 export function createPlacement(opts: {
   scene: THREE.Scene;
   camera: THREE.Camera;
   canvas: HTMLCanvasElement;
-  floor: THREE.Mesh;
+  room: Room;
   grid: Grid;
 }): Placement {
-  const { scene, camera, canvas, floor, grid } = opts;
+  const { scene, camera, canvas, room, grid } = opts;
+  const floor = room.floor;
 
   const itemsGroup = new THREE.Group();
   itemsGroup.name = 'items';
@@ -70,28 +90,42 @@ export function createPlacement(opts: {
 
   let tool: Tool = { kind: 'idle' };
   let ghost: THREE.Group | null = null;
-  let ghostEntryId: string | null = null;
+  /** Mobile e colore da cui è stato costruito il fantasma (per riusarlo). */
+  let ghostKey: string | null = null;
   /** Ultima posizione del mouse sul canvas (null = mouse fuori). */
   let lastPointer: { x: number; y: number } | null = null;
   /** Mobile posato sotto il mouse (quando non abbiamo niente in mano). */
   let hoveredItemId: number | null = null;
+  /** Pavimento o parete sotto il pennello. */
+  let hoveredSurface: Surface | null = null;
+  /** Ultimo colore scelto per ogni mobile del catalogo. */
+  const entryColors: Record<string, PaletteId> = Object.fromEntries(CATALOG.map((e) => [e.id, e.color]));
+  /** Ultimo colore usato col pennello. */
+  let brushColor: PaletteId = 'pesca';
   /** Dove il fantasma si poserebbe adesso, se il clic fosse valido. */
   let target: { origin: Cell; cells: Cell[]; valid: boolean } | null = null;
 
   // ---------- Stato e notifiche ----------
 
-  function emit(): void {
-    const state: PlacementState = {
+  function currentState(): PlacementState {
+    return {
       tool: tool.kind,
       entryId: tool.kind === 'holding' ? tool.entry.id : null,
       moving: tool.kind === 'holding' && tool.movingFrom !== null,
+      color: tool.kind === 'holding' || tool.kind === 'paint' ? tool.color : null,
+      entryColors: { ...entryColors },
     };
+  }
+
+  function emit(): void {
+    const state = currentState();
     for (const l of listeners) l(state);
   }
 
   function setTool(next: Tool): void {
     tool = next;
     setHovered(null);
+    setHoveredSurface(null);
     refresh();
     emit();
   }
@@ -131,6 +165,24 @@ export function createPlacement(opts: {
     return null;
   }
 
+  /** Cosa colorerebbe il pennello adesso: un mobile, il pavimento o una parete. */
+  function paintTargetUnderPointer(): { item: number } | { surface: Surface } | null {
+    if (!setPointerRay()) return null;
+    const hits = raycaster.intersectObjects([...room.surfaces, ...itemsGroup.children], true);
+    for (const hit of hits) {
+      let obj: THREE.Object3D | null = hit.object;
+      while (obj && obj.userData.itemId === undefined) obj = obj.parent;
+      if (obj) {
+        const id = obj.userData.itemId as number;
+        if (meshes.has(id) && !obj.userData.vanishing) return { item: id };
+        continue;
+      }
+      const surface = hit.object.userData.surface as Surface | undefined;
+      if (surface) return { surface };
+    }
+    return null;
+  }
+
   // ---------- Grafica ----------
 
   /** Centro dell'impronta nel mondo, data la cella d'origine e la misura. */
@@ -139,7 +191,7 @@ export function createPlacement(opts: {
     return new THREE.Vector3(first.x + ((w - 1) / 2) * CELL_SIZE, 0, first.z + ((d - 1) / 2) * CELL_SIZE);
   }
 
-  function addItemMesh(item: PlacedItem): void {
+  function addItemMesh(item: PlacedItem, anim: 'pop' | 'bump' = 'pop'): void {
     const entry = findEntry(item.catalogId);
     if (!entry) return;
     const { w, d } = footprintSize(entry.width, entry.depth, item.rotation);
@@ -147,10 +199,10 @@ export function createPlacement(opts: {
     group.position.copy(footprintCenter(item.origin, w, d));
     group.rotation.y = (-Math.PI / 2) * item.rotation;
     group.userData.itemId = item.id;
-    group.scale.setScalar(0.001);
+    if (anim === 'pop') group.scale.setScalar(0.001);
     itemsGroup.add(group);
     meshes.set(item.id, group);
-    anims.push({ object: group, elapsed: 0, kind: 'pop' });
+    anims.push({ object: group, elapsed: 0, kind: anim });
   }
 
   function removeItemMesh(id: number, animated: boolean): void {
@@ -188,14 +240,22 @@ export function createPlacement(opts: {
     }
   }
 
+  function setHoveredSurface(surface: Surface | null): void {
+    if (hoveredSurface === surface) return;
+    if (hoveredSurface) room.setGlow(hoveredSurface, 0);
+    hoveredSurface = surface;
+    if (surface) room.setGlow(surface, SURFACE_GLOW);
+  }
+
   /** Crea (o riusa) il fantasma del mobile in mano: stesso modello, semitrasparente. */
-  function ensureGhost(entry: CatalogEntry): THREE.Group {
-    if (ghost && ghostEntryId === entry.id) return ghost;
+  function ensureGhost(entry: CatalogEntry, color: PaletteId): THREE.Group {
+    const key = `${entry.id}:${color}`;
+    if (ghost && ghostKey === key) return ghost;
     if (ghost) {
       scene.remove(ghost);
       disposeObject(ghost);
     }
-    ghost = buildModel(entry.model, entry.width, entry.depth, entry.color);
+    ghost = buildModel(entry.model, entry.width, entry.depth, color);
     ghost.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
         o.castShadow = false;
@@ -206,7 +266,7 @@ export function createPlacement(opts: {
       }
     });
     ghost.name = 'ghost';
-    ghostEntryId = entry.id;
+    ghostKey = key;
     scene.add(ghost);
     return ghost;
   }
@@ -239,9 +299,19 @@ export function createPlacement(opts: {
   /** Ricalcola anteprima, evidenziazioni e cursore in base a mouse e strumento. */
   function refresh(): void {
     target = null;
+    if (tool.kind === 'paint') {
+      if (ghost) ghost.visible = false;
+      tiles.visible = false;
+      const t = paintTargetUnderPointer();
+      setHovered(t && 'item' in t ? t.item : null);
+      setHoveredSurface(t && 'surface' in t ? t.surface : null);
+      canvas.style.cursor = t ? brushCursor(tool.color) : 'default';
+      return;
+    }
+    setHoveredSurface(null);
     if (tool.kind === 'holding') {
       setHovered(null);
-      const g = ensureGhost(tool.entry);
+      const g = ensureGhost(tool.entry, tool.color);
       const p = groundPointInCells();
       const { w, d } = footprintSize(tool.entry.width, tool.entry.depth, tool.rotation);
       // Il centro dell'impronta segue il mouse e "scatta" sulle celle.
@@ -288,7 +358,7 @@ export function createPlacement(opts: {
       origin: target.origin,
       rotation: tool.rotation,
       cells: target.cells,
-      color: tool.movingFrom?.color ?? tool.entry.color,
+      color: tool.color,
     });
     if (!item) return;
     addItemMesh(item);
@@ -314,7 +384,7 @@ export function createPlacement(opts: {
     const entry = findEntry(item.catalogId);
     removeItemMesh(id, false);
     if (!entry) return;
-    setTool({ kind: 'holding', entry, rotation: item.rotation, movingFrom: item });
+    setTool({ kind: 'holding', entry, rotation: item.rotation, color: item.color, movingFrom: item });
   }
 
   function erase(id: number): void {
@@ -322,6 +392,23 @@ export function createPlacement(opts: {
     if (hoveredItemId === id) hoveredItemId = null;
     removeItemMesh(id, true);
     refresh();
+  }
+
+  /** Pennello su un mobile posato: cambia il suo colore con un saltello. */
+  function paintItem(id: number, color: PaletteId): void {
+    const current = grid.getItem(id);
+    if (!current || current.color === color) return;
+    const item = grid.recolor(id, color);
+    if (!item) return;
+    setHovered(null);
+    removeItemMesh(id, false);
+    addItemMesh(item, 'bump');
+    refresh();
+  }
+
+  function paintSurface(surface: Surface, color: PaletteId): void {
+    grid.setSurfaceColor(surface, color);
+    room.setColor(surface, color);
   }
 
   function rotate(): void {
@@ -348,13 +435,17 @@ export function createPlacement(opts: {
     lastPointer = { x: event.clientX, y: event.clientY };
     refresh();
     if (event.button === 0) {
-      if (tool.kind === 'holding') placeHeld();
+      if (tool.kind === 'paint') {
+        const color = tool.color;
+        if (hoveredItemId !== null) paintItem(hoveredItemId, color);
+        else if (hoveredSurface) paintSurface(hoveredSurface, color);
+      } else if (tool.kind === 'holding') placeHeld();
       else if (hoveredItemId !== null) {
         if (tool.kind === 'erase') erase(hoveredItemId);
         else pickUp(hoveredItemId);
       }
     } else if (event.button === 2) {
-      if (tool.kind === 'holding') cancel();
+      if (tool.kind === 'holding' || tool.kind === 'paint') cancel();
       else if (hoveredItemId !== null) erase(hoveredItemId);
     }
   });
@@ -388,6 +479,13 @@ export function createPlacement(opts: {
             a.object.scale.setScalar(1);
             anims.splice(i, 1);
           }
+        } else if (a.kind === 'bump') {
+          const t = Math.min(a.elapsed / BUMP_DURATION, 1);
+          a.object.scale.setScalar(1 + 0.1 * Math.sin(Math.PI * t));
+          if (t >= 1) {
+            a.object.scale.setScalar(1);
+            anims.splice(i, 1);
+          }
         } else {
           const t = Math.min(a.elapsed / VANISH_DURATION, 1);
           a.object.scale.setScalar(Math.max(1 - t * t, 0.001));
@@ -405,7 +503,7 @@ export function createPlacement(opts: {
       if (!entry) return;
       const wasSame = tool.kind === 'holding' && tool.entry.id === id && !tool.movingFrom;
       cancel(); // se stavi spostando un mobile, torna al suo posto
-      if (!wasSame) setTool({ kind: 'holding', entry, rotation: 0, movingFrom: null });
+      if (!wasSame) setTool({ kind: 'holding', entry, rotation: 0, color: entryColors[entry.id], movingFrom: null });
     },
 
     toggleEraser() {
@@ -414,11 +512,52 @@ export function createPlacement(opts: {
       if (!wasErase) setTool({ kind: 'erase' });
     },
 
+    chooseColor(color) {
+      if (tool.kind === 'holding') {
+        // Il mobile in mano cambia colore, e il catalogo se lo ricorda per la prossima volta.
+        tool = { ...tool, color };
+        entryColors[tool.entry.id] = color;
+        refresh();
+        emit();
+      } else if (tool.kind === 'paint' && tool.color === color) {
+        setTool({ kind: 'idle' });
+      } else {
+        brushColor = color;
+        setTool({ kind: 'paint', color });
+      }
+    },
+
+    togglePaint() {
+      const wasPaint = tool.kind === 'paint';
+      cancel();
+      if (!wasPaint) setTool({ kind: 'paint', color: brushColor });
+    },
+
     onChange(listener) {
       listeners.push(listener);
-      listener({ tool: tool.kind, entryId: null, moving: false });
+      listener(currentState());
     },
   };
+}
+
+const cursorCache = new Map<PaletteId, string>();
+
+/** Cursore a forma di pennello, con la punta del colore scelto. */
+function brushCursor(color: PaletteId): string {
+  let cursor = cursorCache.get(color);
+  if (!cursor) {
+    const line = `stroke='#6b5a4b' stroke-width='1.5'`;
+    const svg =
+      `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>` +
+      `<g transform='rotate(45 16 16)'>` +
+      `<rect x='13' y='2' width='6' height='13' rx='3' fill='${paletteCss('nocciola')}' ${line}/>` +
+      `<rect x='12' y='15' width='8' height='4' fill='${paletteCss('crema')}' ${line}/>` +
+      `<path d='M12 19 h8 v4 q-4 6 -8 0z' fill='${paletteCss(color)}' ${line}/>` +
+      `</g></svg>`;
+    cursor = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 8 24, pointer`;
+    cursorCache.set(color, cursor);
+  }
+  return cursor;
 }
 
 /** Riquadro colorato appoggiato su una cella, appena sopra il pavimento. */

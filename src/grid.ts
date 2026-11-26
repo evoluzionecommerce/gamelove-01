@@ -1,7 +1,8 @@
 // Lo stato della griglia: quali celle sono occupate e da cosa.
 // Qui ci sono SOLO dati, niente Three.js: la grafica legge questo stato
 // ma non lo decide.
-import { GRID_SIZE } from './constants';
+import { DEFAULT_ROOM_COLORS, GRID_SIZE } from './constants';
+import type { PaletteId } from './palette';
 
 export interface Cell {
   x: number;
@@ -21,8 +22,15 @@ export interface PlacedItem {
   rotation: Rotation;
   /** Tutte le celle che occupa. */
   cells: Cell[];
-  color: number;
+  /** Colore principale: il nome nella tavolozza (es. "salvia"), non il valore. */
+  color: PaletteId;
 }
+
+/** Le superfici della stanza che si possono colorare. */
+export type Surface = 'floor' | 'wallLeft' | 'wallRight';
+
+/** Colore di pavimento e pareti (nomi della tavolozza). */
+export type RoomColors = Record<Surface, PaletteId>;
 
 export type NewItem = Omit<PlacedItem, 'id'>;
 
@@ -46,6 +54,8 @@ export class Grid {
   private occupancy = new Map<string, number>();
   private items = new Map<number, PlacedItem>();
   private nextId = 1;
+  /** Colori di pavimento e pareti: fanno parte dello stato come i mobili. */
+  private roomColors: RoomColors = { ...DEFAULT_ROOM_COLORS };
 
   constructor(size: number = GRID_SIZE) {
     this.size = size;
@@ -95,6 +105,21 @@ export class Grid {
   itemAt(cell: Cell): PlacedItem | undefined {
     const id = this.occupancy.get(Grid.key(cell));
     return id === undefined ? undefined : this.items.get(id);
+  }
+
+  /** Cambia il colore di un mobile posato. Restituisce il mobile aggiornato. */
+  recolor(id: number, color: PaletteId): PlacedItem | undefined {
+    const item = this.items.get(id);
+    if (item) item.color = color;
+    return item;
+  }
+
+  surfaceColor(surface: Surface): PaletteId {
+    return this.roomColors[surface];
+  }
+
+  setSurfaceColor(surface: Surface, color: PaletteId): void {
+    this.roomColors[surface] = color;
   }
 
   getItem(id: number): PlacedItem | undefined {

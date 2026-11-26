@@ -11,20 +11,26 @@ const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) throw new Error('Manca il contenitore #app in index.html');
 
 const { renderer, scene, camera } = createStage(container);
-const room = createRoom();
+
+// Lo stato della stanza (solo dati: mobili e colori) e la sua grafica.
+const grid = new Grid();
+const room = createRoom({
+  floor: grid.surfaceColor('floor'),
+  wallLeft: grid.surfaceColor('wallLeft'),
+  wallRight: grid.surfaceColor('wallRight'),
+});
 scene.add(room.group);
 
-// Lo stato della griglia (solo dati) e l'interazione col mouse che lo usa.
-const grid = new Grid();
+// L'interazione col mouse che legge e modifica lo stato.
 const placement = createPlacement({
   scene,
   camera,
   canvas: renderer.domElement,
-  floor: room.floor,
+  room,
   grid,
 });
 
-// Barra del catalogo e istruzioni a schermo.
+// Barra del catalogo, tavolozza dei colori e istruzioni a schermo.
 createUI(placement);
 
 // Ciclo di disegno: aggiorna le animazioni e ridisegna la scena a ogni fotogramma.

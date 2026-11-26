@@ -148,3 +148,82 @@ body {
   border-radius: 1px;
   background: #eadccb;
 }
+
+/* Tavolozza dei colori (ultima sezione della barra) */
+.catalog .colors {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.catalog .colors.painting {
+  border-color: #f2c879;
+  background: #fff1cf;
+}
+
+.catalog .colors-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.catalog .colors-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5a4a3d;
+}
+
+.catalog .colors-key {
+  font-size: 10px;
+  font-weight: 700;
+  color: #c4ae96;
+}
+
+.catalog .swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 22px);
+  gap: 5px;
+}
+
+.catalog .swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 1px 3px rgba(120, 90, 60, 0.25);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.catalog .swatch:hover {
+  transform: scale(1.15);
+}
+
+.catalog .swatch.active {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 2px #fffaf2, 0 0 0 4px #6b5a4b;
+}
+
+.catalog .colors-label {
+  font-size: 11px;
+  color: #a08c78;
+  white-space: nowrap;
+}
+
+.help .dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin: 0 2px 0 4px;
+  border-radius: 50%;
+  vertical-align: -1px;
+  box-shadow: 0 0 0 1.5px #fffaf2, 0 0 0 2.5px #c4ae96;
+}

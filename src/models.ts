@@ -3,16 +3,24 @@
 // nell'origine con la base a y = 0. Il "davanti" del mobile guarda verso +z.
 // I modelli veri arriveranno in Fase 5: basterà cambiare questo file.
 import * as THREE from 'three';
+import { darker, lighter, paletteHex, type PaletteId } from './palette';
 
 export type ModelKind = 'bed' | 'sofa' | 'table' | 'chair' | 'plant' | 'bookshelf';
 
-const WOOD = 0xe2c09a;
-const WOOD_DARK = 0xc29a74;
-const CREAM = 0xfbf4e6;
-const WHITE = 0xffffff;
-const POT = 0xeaa58a;
-const SOIL = 0x9b7656;
-const BOOKS = [0xf7b7a3, 0xa8d8c8, 0xf9d98c, 0x9fc9eb, 0xf4b6cf, 0xc5b8e8, 0xfbf4e6];
+// Regola dei colori (tutti dalla tavolozza unica, vedi palette.ts):
+// - il COLORE PRINCIPALE è quello scelto dal giocatore (coperta del letto,
+//   divano, piano del tavolo, seduta, foglie, libreria);
+// - i DETTAGLI dello stesso pezzo (pieghe, cuscini, braccioli) sono il colore
+//   principale schiarito o scurito;
+// - le parti "di materiale" restano in un neutro fisso della tavolozza:
+//   legno = nocciola, tessuti chiari = crema, terra = cacao, vaso = pesca.
+const WOOD = paletteHex('nocciola');
+const WOOD_DARK = darker(WOOD, 0.2);
+const CREAM = paletteHex('crema');
+const PILLOW = lighter(CREAM, 0.6);
+const POT = paletteHex('pesca');
+const SOIL = paletteHex('cacao');
+const BOOKS: readonly PaletteId[] = ['pesca', 'menta', 'limone', 'cielo', 'rosa', 'lilla', 'crema', 'salvia'];
 
 /** Margine tra il mobile e il bordo delle sue celle, per lasciare respiro. */
 const MARGIN = 0.07;
@@ -57,20 +65,12 @@ function blob(radius: number, color: number, x: number, y: number, z: number): T
   return finish(mesh);
 }
 
-function lighter(color: number, amount: number): number {
-  return new THREE.Color(color).lerp(new THREE.Color(WHITE), amount).getHex();
-}
-
-function darker(color: number, amount: number): number {
-  return new THREE.Color(color).lerp(new THREE.Color(0x5a4a3a), amount).getHex();
-}
-
 /** Costruisce il modello di un mobile. Restituisce un gruppo nuovo (materiali propri). */
-export function buildModel(kind: ModelKind, width: number, depth: number, color: number): THREE.Group {
+export function buildModel(kind: ModelKind, width: number, depth: number, color: PaletteId): THREE.Group {
   const W = width - MARGIN * 2;
   const D = depth - MARGIN * 2;
   const group = new THREE.Group();
-  const parts = BUILDERS[kind](W, D, color);
+  const parts = BUILDERS[kind](W, D, paletteHex(color));
   group.add(...parts);
   return group;
 }
@@ -88,7 +88,7 @@ const BUILDERS: Record<ModelKind, Builder> = {
     // Due cuscini vicino alla testiera.
     const pillowW = W / 2 - 0.16;
     for (const side of [-1, 1]) {
-      parts.push(box(pillowW, 0.12, 0.42, WHITE, side * (W / 4), 0.52, back + 0.42));
+      parts.push(box(pillowW, 0.12, 0.42, PILLOW, side * (W / 4), 0.52, back + 0.42));
     }
     // Coperta colorata sui due terzi verso i piedi, con una piega più chiara.
     const blanketD = (D - 0.3) * 0.62;
@@ -198,7 +198,7 @@ const BUILDERS: Record<ModelKind, Builder> = {
       while (x < end) {
         const bw = 0.06 + rand() * 0.06;
         const bh = 0.32 + rand() * 0.14;
-        const c = BOOKS[Math.floor(rand() * BOOKS.length)];
+        const c = paletteHex(BOOKS[Math.floor(rand() * BOOKS.length)]);
         parts.push(box(bw, bh, depth - 0.12, c, x + bw / 2, baseY, z + 0.02));
         x += bw + 0.01;
       }
