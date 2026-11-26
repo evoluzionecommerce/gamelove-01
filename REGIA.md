@@ -1,0 +1,113 @@
+# REGIA — Arredatore di stanze (gamelove-01)
+
+File di regia del progetto. Ogni nuova chat parte leggendo questo file.
+Regola: **una sotto-fase per chat**. A fine chat si aggiorna la sezione "Stato".
+
+---
+
+## 1. L'idea in una frase
+
+Un gioco rilassante in cui arredi una stanza vista in **isometrico**, posizionando
+oggetti su una **griglia** e personalizzandoli (colori, pavimento, pareti...).
+
+Riferimenti di genere (solo come ispirazione per le meccaniche, non da copiare):
+giochi "cozy" di arredamento e costruzione su griglia.
+
+---
+
+## 2. Mappa delle scelte
+
+Legenda stato: APERTA / PROPOSTA (consiglio del PM) / DECISA
+
+### A. Fondamenta tecniche (vanno decise subito)
+
+| # | Scelta | Opzioni | Consiglio PM | Stato |
+|---|--------|---------|--------------|-------|
+| A1 | Dove gira il gioco | Browser / App desktop / Mobile | Browser: si apre con un link, zero installazioni, poi eventualmente desktop | DECISA |
+| A2 | Tecnologia | Three.js (3D con camera isometrica) / Phaser o PixiJS (2D a sprite) / Godot (motore completo) | Three.js: la rotazione degli oggetti è gratis, esistono modelli 3D di mobili gratuiti e liberi, Claude lo conosce benissimo | DECISA |
+| A3 | Linguaggio | JavaScript / TypeScript | TypeScript: aiuta l'AI a fare meno errori, per te non cambia nulla | DECISA |
+
+**Perché A2 conta tanto:** in 2D isometrico ogni mobile va disegnato 4 volte
+(una per ogni rotazione). In 3D con telecamera isometrica il modello è uno solo
+e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
+
+### B. Il cuore del gioco (cosa fa il giocatore)
+
+| # | Scelta | Opzioni | Consiglio PM | Stato |
+|---|--------|---------|--------------|-------|
+| B1 | Tipo di esperienza | Sandbox libero (arredi come vuoi) / Obiettivi (richieste di clienti, budget, punteggio) / Misto | Partire sandbox, aggiungere obiettivi dopo se ci diverte | DECISA |
+| B2 | Quante stanze | Una stanza / Più stanze / Casa intera | Una stanza, dimensione modificabile | PROPOSTA |
+| B3 | Progressione | Tutto sbloccato / Si sbloccano oggetti | Tutto sbloccato all'inizio | PROPOSTA |
+
+### C. Griglia e oggetti
+
+| # | Scelta | Opzioni | Consiglio PM | Stato |
+|---|--------|---------|--------------|-------|
+| C1 | Dimensione griglia | Fissa (es. 8x8) / Variabile | Variabile, partenza 8x8 | PROPOSTA |
+| C2 | Oggetti su più celle | Solo 1x1 / Anche 2x1, 2x2... | Sì, multi-cella (letto 2x3, divano 3x1) | PROPOSTA |
+| C3 | Rotazione | No / 4 direzioni | 4 direzioni (tasto R) | PROPOSTA |
+| C4 | Oggetti a parete | No / Sì (quadri, mensole, finestre) | Sì, ma in una fase successiva | PROPOSTA |
+| C5 | Oggetti sopra oggetti | No / Sì (lampada sul tavolo) | Sì, in fase successiva | PROPOSTA |
+
+### D. Personalizzazione
+
+| # | Scelta | Opzioni | Consiglio PM | Stato |
+|---|--------|---------|--------------|-------|
+| D1 | Colore degli oggetti | No / Tavolozza / Colore libero | Tavolozza di 8-12 colori armonici | PROPOSTA |
+| D2 | Pavimento e pareti | Fissi / Materiali e colori a scelta | A scelta (legno, piastrelle, moquette...) | PROPOSTA |
+| D3 | Luce | Fissa / Giorno-notte / Lampade che illuminano | Fissa all'inizio, giorno-notte come "bonus wow" | APERTA |
+
+### E. Stile e sensazioni
+
+| # | Scelta | Opzioni | Consiglio PM | Stato |
+|---|--------|---------|--------------|-------|
+| E1 | Stile grafico | Low-poly colorato / Pixel art / Minimal pastello / Realistico | Low-poly pastello: bello, coerente, facile da ottenere | DECISA |
+| E2 | Da dove arrivano i modelli | Pacchetti gratuiti con licenza libera / Generati con AI / Fatti a mano da codice | Pacchetti liberi (licenza CC0) + forme semplici da codice per prototipare | PROPOSTA |
+| E3 | Audio | Nessuno / Effetti / Effetti + musica | Effetti piccoli ("pop" quando posi) + musica soft | PROPOSTA |
+
+### F. Comodità e uscita
+
+| # | Scelta | Opzioni | Consiglio PM | Stato |
+|---|--------|---------|--------------|-------|
+| F1 | Controlli | Mouse / Mouse + tastiera / Touch | Mouse + scorciatoie (R ruota, Canc elimina, Ctrl+Z annulla) | PROPOSTA |
+| F2 | Salvataggio | Nessuno / Automatico nel browser / Più slot | Automatico nel browser | PROPOSTA |
+| F3 | Condivisione | Nessuna / Screenshot / Link alla stanza | Screenshot della stanza (fase finale) | PROPOSTA |
+| F4 | Pubblicazione | Solo locale / itch.io / Sito proprio | Decidiamo a fine progetto | APERTA |
+
+---
+
+## 3. Roadmap (una fase = una chat)
+
+| Fase | Obiettivo | Si vede a schermo |
+|------|-----------|-------------------|
+| 0 | Setup progetto + stanza vuota | Pavimento a griglia e due pareti in isometrico nel browser |
+| 1 | Posare un oggetto | Muovi il mouse, la cella si illumina, clic = compare un cubo |
+| 2 | Catalogo + regole | Barra con 5-6 mobili, rotazione, niente sovrapposizioni, elimina |
+| 3 | Personalizzazione | Colori degli oggetti, pavimento, pareti |
+| 4 | Memoria | Salvataggio automatico, annulla/ripeti |
+| 5 | Grafica vera | Modelli di mobili al posto dei cubi, luci morbide |
+| 6 | Rifinitura | Suoni, animazioni, menu, schermata iniziale |
+| 7 | Extra e pubblicazione | Oggetti a parete, oggetti impilati, giorno-notte, link pubblico |
+
+La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbellimento.
+
+---
+
+## 4. Glossario minimo
+
+- **Isometrico**: vista dall'alto a 45°, senza prospettiva (le linee parallele restano parallele).
+- **Griglia / cella**: la scacchiera invisibile su cui si appoggiano gli oggetti.
+- **Asset**: qualsiasi risorsa del gioco (modelli, suoni, immagini).
+- **CC0**: licenza "fai quello che vuoi", anche commerciale, senza obbligo di citare.
+- **Dev server**: il programmino che fa girare il gioco sul tuo Mac mentre lo costruiamo.
+
+---
+
+## 5. Stato
+
+- 2026-11-26 — Chat di regia avviata. Mappa delle scelte creata.
+- 2026-11-26 — Decise: browser + Three.js + TypeScript (A1-A3), sandbox con obiettivi eventuali dopo (B1), low-poly pastello (E1). Pubblico: progetto personale per imparare, priorita al divertimento.
+- 2026-11-26 — **Fase 0 COMPLETATA.** Repo git proprio in `~/Dev/gamelove-01` (separato da quello della home). Progetto Vite + TypeScript + Three.js. Nel browser si vede la stanza vuota: pavimento 8x8 con griglia, due pareti posteriori (verde salvia e lilla), luce morbida e ombre, camera ortografica isometrica. Console senza errori.
+  - Codice in `src/`: `constants.ts` (misure griglia, palette, conversioni cella <-> mondo pronte per la Fase 1), `scene.ts` (renderer, camera, luci, ridimensionamento), `room.ts` (pavimento, linee griglia, pareti), `main.ts` (avvio e ciclo di disegno).
+  - Avvio: `npm run dev` (porta 5173), oppure la configurazione `gamelove-dev` in `.claude/launch.json` per il pannello browser.
+- PROSSIMO PASSO: Fase 1 in una nuova chat — cella evidenziata sotto il mouse (raycast sul pavimento + `worldToCell`), clic = compare un cubo sulla cella.
