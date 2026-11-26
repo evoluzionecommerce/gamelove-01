@@ -15,15 +15,20 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 ## Struttura
 - `src/main.ts` — avvio: collega stanza, interazione, interfaccia, salvataggio; ciclo di disegno
 - `src/constants.ts` — griglia, misure, colori "tecnici" (sfondo, luci, evidenziazioni), `cellToWorld` / `worldToCell`
-- `src/palette.ts` — tavolozza unica dei 12 colori; regola dei colori dei mobili (`tonesOf`, `NEUTRALS`)
+- `src/palette.ts` — tavolozza unica dei 12 colori; tonalità derivate (`tonesOf`) e neutri fissi (`NEUTRALS`)
 - `src/scene.ts` — renderer, camera isometrica, luci e ombre
 - `src/room.ts` — pavimento, griglia, pareti, battiscopa e bordo superiore
-- `src/catalog.ts` — catalogo dei mobili (solo dati: un mobile = una riga)
-- `src/models.ts` — forme dei mobili da codice (`buildModel`, box smussati, velo d'ombra)
-- `src/grid.ts` — stato della griglia (solo dati): mobili posati, colori di pavimento e pareti
-- `src/placement.ts` — mouse e tastiera: mobile in mano, rotazione, posa, sposta, elimina, pennello, animazioni
-- `src/ui.ts` — barra del catalogo e dei colori, istruzioni, barra della memoria, finestrella di conferma
-- `src/roomDoc.ts` — il "documento stanza" salvato (con numero di versione) e il suo controllo
+- `src/furniture/` — costruttore modulare dei mobili:
+  - `types.ts` (base, slot, opzione, `FurnitureSpec` = base + scelte + stile + 2 colori)
+  - `kit.ts` (mattoncini geometrici, velo d'ombra), `styles.ts` (regole moderno/classico, solo dati)
+  - `parts.ts` (pezzi riutilizzabili che si disegnano secondo lo stile)
+  - `bases/` (un file per base: slot, opzioni, `onlyIf`, impronta, assemblaggio; elenco in `bases/index.ts`)
+  - `spec.ts` (correzione delle scelte, compatibilità, impronta ruotata), `builder.ts` (da descrizione a gruppo 3D)
+  - `presets.ts` (il catalogo della barra: una voce per base; combinazioni con nome tenute da parte in `IDEAS`)
+- `src/grid.ts` — stato della griglia (solo dati): mobili posati (descrizione, posizione, rotazione, celle anche a L), colori di pavimento e pareti
+- `src/placement.ts` — mouse e tastiera: mobile in mano (con le sue modifiche dal pannello), rotazione, posa, sposta, elimina, pennello, animazioni
+- `src/ui.ts` — barra dei preset e dei colori, pannello di personalizzazione, istruzioni, barra della memoria, finestrella di conferma
+- `src/roomDoc.ts` — il "documento stanza" salvato (versione 2: solo le scelte dei mobili), il suo controllo e la conversione dalla versione 1
 - `src/storage.ts` — lettura e scrittura nel browser
 - `src/history.ts` — annulla/ripeti
 

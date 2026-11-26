@@ -1,10 +1,11 @@
 // Lo stato della griglia: quali celle sono occupate e da cosa.
-// Qui ci sono SOLO dati, niente Three.js: la grafica legge questo stato
+// Qui ci sono SOLO dati, niente disegno: la grafica legge questo stato
 // ma non lo decide.
-import { findEntry } from './catalog';
 import { DEFAULT_ROOM_COLORS, GRID_SIZE } from './constants';
 import type { PaletteId } from './palette';
 import { ROOM_DOC_VERSION, type RoomDoc } from './roomDoc';
+import { cloneSpec, footprintOf, normalizeSpec, rotateFootprint } from './furniture/spec';
+import type { FurnitureSpec } from './furniture/types';
 
 export interface Cell {
   x: number;
@@ -17,15 +18,13 @@ export type Rotation = 0 | 1 | 2 | 3;
 /** Un mobile posato nella stanza. */
 export interface PlacedItem {
   id: number;
-  /** Quale mobile del catalogo è (es. "letto"). */
-  catalogId: string;
-  /** Cella in alto a sinistra dell'impronta (x e z più piccoli). */
+  /** Com'è fatto: base, scelte, stile e i due colori (vedi furniture/types.ts). */
+  spec: FurnitureSpec;
+  /** Cella in alto a sinistra del rettangolo che contiene l'impronta. */
   origin: Cell;
   rotation: Rotation;
-  /** Tutte le celle che occupa. */
+  /** Tutte le celle che occupa (anche a L: non per forza un rettangolo). */
   cells: Cell[];
-  /** Colore principale: il nome nella tavolozza (es. "salvia"), non il valore. */
-  color: PaletteId;
 }
 
 /** Le superfici della stanza che si possono colorare. */
@@ -36,18 +35,17 @@ export type RoomColors = Record<Surface, PaletteId>;
 
 export type NewItem = Omit<PlacedItem, 'id'>;
 
-/** Larghezza (x) e profondità (z) dell'impronta, dopo la rotazione. */
-export function footprintSize(width: number, depth: number, rotation: Rotation): { w: number; d: number } {
-  return rotation % 2 === 0 ? { w: width, d: depth } : { w: depth, d: width };
-}
-
-/** Elenco delle celle coperte da un mobile w x d a partire da `origin`. */
-export function footprintCells(origin: Cell, w: number, d: number): Cell[] {
-  const cells: Cell[] = [];
-  for (let dx = 0; dx < w; dx++) {
-    for (let dz = 0; dz < d; dz++) cells.push({ x: origin.x + dx, z: origin.z + dz });
-  }
-  return cells;
+/**
+ * Dove sta un mobile ruotato: misura del rettangolo che lo contiene (w x d)
+ * e celle occupate, già spostate a partire da `origin`.
+ */
+export function placedFootprint(spec: FurnitureSpec, rotation: Rotation, origin: Cell): { w: number; d: number; cells: Cell[] } {
+  const fp = rotateFootprint(footprintOf(spec), rotation);
+  return {
+    w: fp.width,
+    d: fp.depth,
+    cells: fp.cells.map((c) => ({ x: origin.x + c.x, z: origin.z + c.z })),
+  };
 }
 
 export class Grid {
@@ -86,6 +84,7 @@ export class Grid {
     const item: PlacedItem = {
       ...spec,
       id: this.nextId++,
+      spec: cloneSpec(spec.spec),
       origin: { ...spec.origin },
       cells: spec.cells.map((c) => ({ ...c })),
     };
@@ -109,10 +108,23 @@ export class Grid {
     return id === undefined ? undefined : this.items.get(id);
   }
 
-  /** Cambia il colore di un mobile posato. Restituisce il mobile aggiornato. */
-  recolor(id: number, color: PaletteId): PlacedItem | undefined {
+  /**
+   * Cambia com'è fatto un mobile posato (colori, opzioni, stile), solo se la
+   * nuova impronta ci sta ancora. Restituisce il mobile aggiornato, oppure
+   * undefined se non esiste o se non c'è posto.
+   */
+  updateSpec(id: number, spec: FurnitureSpec): PlacedItem | undefined {
     const item = this.items.get(id);
-    if (item) item.color = color;
+    if (!item) return undefined;
+    const { cells } = placedFootprint(spec, item.rotation, item.origin);
+    for (const c of item.cells) this.occupancy.delete(Grid.key(c));
+    if (!this.canPlace(cells)) {
+      for (const c of item.cells) this.occupancy.set(Grid.key(c), id);
+      return undefined;
+    }
+    item.spec = cloneSpec(spec);
+    item.cells = cells;
+    for (const c of cells) this.occupancy.set(Grid.key(c), id);
     return item;
   }
 
@@ -140,7 +152,7 @@ export class Grid {
    */
   toDoc(): RoomDoc {
     const items = this.allItems()
-      .map((it) => ({ catalogId: it.catalogId, x: it.origin.x, z: it.origin.z, rotation: it.rotation, color: it.color }))
+      .map((it) => ({ ...cloneSpec(it.spec), x: it.origin.x, z: it.origin.z, rotation: it.rotation }))
       .sort((a, b) => a.z - b.z || a.x - b.x);
     return { version: ROOM_DOC_VERSION, gridSize: this.size, colors: { ...this.roomColors }, items };
   }
@@ -156,16 +168,14 @@ export class Grid {
     this.roomColors = { ...doc.colors };
     const placed: PlacedItem[] = [];
     for (const it of doc.items) {
-      const entry = findEntry(it.catalogId);
-      if (!entry) continue;
+      const spec = normalizeSpec(it);
+      if (!spec) continue;
       const origin = { x: it.x, z: it.z };
-      const { w, d } = footprintSize(entry.width, entry.depth, it.rotation);
       const item = this.place({
-        catalogId: it.catalogId,
+        spec,
         origin,
         rotation: it.rotation,
-        cells: footprintCells(origin, w, d),
-        color: it.color,
+        cells: placedFootprint(spec, it.rotation, origin).cells,
       });
       if (item) placed.push(item);
     }

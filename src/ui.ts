@@ -1,9 +1,14 @@
 // L'interfaccia sopra il gioco (HTML/CSS): barra del catalogo in basso con la
-// tavolozza dei colori, e istruzioni in alto a sinistra. Non sa nulla della
-// griglia: parla solo con `Placement` (scegli un mobile, la gomma, un colore).
+// tavolozza dei colori, pannello di personalizzazione a destra (per il mobile
+// in mano) e istruzioni in alto a sinistra. Non sa nulla della griglia: parla
+// solo con `Placement` (scegli un preset, un'opzione, la gomma, un colore).
 import * as THREE from 'three';
-import { CATALOG, type CatalogEntry } from './catalog';
-import { buildModel } from './models';
+import { buildFurniture } from './furniture/builder';
+import { findBase } from './furniture/bases';
+import { PRESETS, findPreset, presetCategory } from './furniture/presets';
+import { footprintOf, optionAllowed, specKey } from './furniture/spec';
+import { STYLE_IDS, STYLES } from './furniture/styles';
+import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
 import { PALETTE, paletteColor, paletteCss, type PaletteId } from './palette';
 import type { Placement, PlacementState } from './placement';
 
@@ -25,33 +30,50 @@ export function createUI(placement: Placement): void {
   help.className = 'help';
   document.body.appendChild(help);
 
-  // ---------- Barra del catalogo ----------
+  // ---------- Barra del catalogo (i preset, raggruppati per categoria) ----------
   const bar = document.createElement('div');
   bar.className = 'catalog';
   const buttons = new Map<string, HTMLButtonElement>();
-  /** Con che colore è stata "fotografata" l'icona di ogni mobile. */
-  const thumbColors = new Map<string, PaletteId>();
+  /** Com'era il mobile quando è stata "fotografata" l'icona di ogni preset. */
+  const thumbKeys = new Map<string, string>();
 
-  const setThumb = (entry: CatalogEntry, color: PaletteId) => {
-    const img = buttons.get(entry.id)?.querySelector('img');
-    if (!img || thumbColors.get(entry.id) === color) return;
-    img.src = thumbnailer.render(entry, color);
-    thumbColors.set(entry.id, color);
+  const setThumb = (presetId: string, spec: FurnitureSpec) => {
+    const btn = buttons.get(presetId);
+    const key = specKey(spec);
+    if (!btn || thumbKeys.get(presetId) === key) return;
+    btn.querySelector('img')!.src = thumbnailer.render(spec);
+    const { width, depth } = footprintOf(spec);
+    btn.querySelector('.size')!.textContent = `${width}x${depth}`;
+    thumbKeys.set(presetId, key);
   };
 
-  CATALOG.forEach((entry, i) => {
+  let group: HTMLDivElement | null = null;
+  let groupSlots: HTMLDivElement | null = null;
+  PRESETS.forEach((preset, i) => {
+    const category = presetCategory(preset);
+    if (!group || group.dataset.category !== category) {
+      if (group) bar.appendChild(divider());
+      group = document.createElement('div');
+      group.className = 'group';
+      group.dataset.category = category;
+      group.innerHTML = `<span class="group-label">${category}</span>`;
+      groupSlots = document.createElement('div');
+      groupSlots.className = 'group-slots';
+      group.appendChild(groupSlots);
+      bar.appendChild(group);
+    }
     const btn = document.createElement('button');
     btn.className = 'slot';
-    btn.title = `${entry.name} (${entry.width}x${entry.depth}) - tasto ${i + 1}`;
+    btn.title = `${preset.name} - tasto ${i + 1}`;
     btn.innerHTML = `
       <span class="key">${i + 1}</span>
       <img alt="" draggable="false" />
-      <span class="name">${entry.name}</span>
-      <span class="size">${entry.width}x${entry.depth}</span>`;
-    btn.addEventListener('click', () => placement.selectEntry(entry.id));
-    bar.appendChild(btn);
-    buttons.set(entry.id, btn);
-    setThumb(entry, entry.color);
+      <span class="name">${preset.name}</span>
+      <span class="size"></span>`;
+    btn.addEventListener('click', () => placement.selectPreset(preset.id));
+    groupSlots!.appendChild(btn);
+    buttons.set(preset.id, btn);
+    setThumb(preset.id, preset.spec);
   });
 
   bar.appendChild(divider());
@@ -61,7 +83,11 @@ export function createUI(placement: Placement): void {
   eraser.title = 'Gomma: clic su un mobile per toglierlo (tasto G)';
   eraser.innerHTML = `<span class="key">G</span>${ERASER_ICON}<span class="name">Gomma</span><span class="size">&nbsp;</span>`;
   eraser.addEventListener('click', () => placement.toggleEraser());
-  bar.appendChild(eraser);
+  const tools = document.createElement('div');
+  tools.className = 'group';
+  tools.innerHTML = `<span class="group-label">Attrezzi</span><div class="group-slots"></div>`;
+  tools.lastElementChild!.appendChild(eraser);
+  bar.appendChild(tools);
 
   bar.appendChild(divider());
 
@@ -89,24 +115,28 @@ export function createUI(placement: Placement): void {
 
   document.body.appendChild(bar);
 
-  // Scorciatoie: 1-6 scelgono dal catalogo, G la gomma, P il pennello.
+  // ---------- Pannello di personalizzazione ----------
+  const panel = createCustomPanel(placement, thumbnailer);
+
+  // Scorciatoie: 1-9 scelgono dal catalogo, G la gomma, P il pennello.
   window.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const n = Number(event.key);
-    if (Number.isInteger(n) && n >= 1 && n <= CATALOG.length) placement.selectEntry(CATALOG[n - 1].id);
+    if (Number.isInteger(n) && n >= 1 && n <= PRESETS.length) placement.selectPreset(PRESETS[n - 1].id);
     if (event.key === 'g' || event.key === 'G') placement.toggleEraser();
     if (event.key === 'p' || event.key === 'P') placement.togglePaint();
   });
 
   // ---------- Aggiornamento quando cambia lo strumento ----------
   placement.onChange((state) => {
-    for (const [id, btn] of buttons) btn.classList.toggle('active', state.entryId === id);
+    for (const [id, btn] of buttons) btn.classList.toggle('active', state.presetId === id);
     eraser.classList.toggle('active', state.tool === 'erase');
     for (const [id, sw] of swatches) sw.classList.toggle('active', state.color === id);
     colors.classList.toggle('painting', state.tool === 'paint');
     colorLabel.textContent = colorLabelText(state);
-    // Le icone mostrano il colore con cui uscirà ogni mobile.
-    for (const entry of CATALOG) setThumb(entry, state.entryColors[entry.id] ?? entry.color);
+    // Le icone mostrano come uscirà ogni preset (con l'ultima personalizzazione).
+    for (const preset of PRESETS) setThumb(preset.id, state.presetSpecs[preset.id] ?? preset.spec);
+    panel.update(state);
     help.innerHTML = helpText(state);
   });
 }
@@ -119,7 +149,10 @@ function divider(): HTMLSpanElement {
 
 function colorLabelText(state: PlacementState): string {
   if (state.tool === 'paint' && state.color) return `Pennello: ${paletteColor(state.color).name}`;
-  if (state.tool === 'holding' && state.color) return `Mobile: ${paletteColor(state.color).name}`;
+  if (state.held && state.color) {
+    const label = findBase(state.held.base)?.colorSlots.find((c) => c.id === state.colorSlot)?.label ?? 'Colore';
+    return `${label}: ${paletteColor(state.color).name}`;
+  }
   return 'Scegli un colore';
 }
 
@@ -130,8 +163,9 @@ function helpText(state: PlacementState): string {
       `<div class="title">${state.moving ? 'Stai spostando un mobile' : 'Hai un mobile in mano'}</div>`,
       row('Clic', 'posa'),
       row('R', 'ruota'),
+      row('Pannello', 'a destra: personalizzalo'),
       row('Colori', 'clic su un colore per tingerlo'),
-      row('Esc', state.moving ? 'annulla, torna al suo posto' : 'rimetti giù'),
+      row('Esc', state.moving ? 'annulla, torna com\'era' : 'rimetti giù'),
     ].join('');
   }
   if (state.tool === 'erase') {
@@ -152,8 +186,8 @@ function helpText(state: PlacementState): string {
   }
   return [
     '<div class="title">Arreda la stanza</div>',
-    row('1-6', 'scegli un mobile dalla barra'),
-    row('Clic', 'su un mobile per spostarlo'),
+    row(`1-${PRESETS.length}`, 'scegli un mobile dalla barra'),
+    row('Clic', 'su un mobile per spostarlo o personalizzarlo'),
     row('Clic destro', 'o Canc: elimina il mobile'),
     row('Colori', 'scegli un colore e dipingi mobili, pavimento e pareti'),
     row(`${MOD}+Z`, 'annulla, con Shift ripeti'),
@@ -164,7 +198,11 @@ function helpText(state: PlacementState): string {
  * "Fotografo" delle icone della barra: tiene acceso un piccolo disegnatore 3D
  * così può rifare l'icona di un mobile quando gli cambi colore.
  */
-function createThumbnailer(): { render(entry: CatalogEntry, color: PaletteId): string } {
+interface Thumbnailer {
+  render(spec: FurnitureSpec): string;
+}
+
+function createThumbnailer(): Thumbnailer {
   const size = 128;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
@@ -179,8 +217,8 @@ function createThumbnailer(): { render(entry: CatalogEntry, color: PaletteId): s
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
 
   return {
-    render(entry, color) {
-      const model = buildModel(entry.model, entry.width, entry.depth, color);
+    render(spec) {
+      const model = buildFurniture(spec);
       scene.add(model);
       // Inquadra il modello: centro e raggio della sfera che lo contiene.
       const sphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
@@ -204,6 +242,97 @@ function createThumbnailer(): { render(entry: CatalogEntry, color: PaletteId): s
       return url;
     },
   };
+}
+
+// ---------- Pannello di personalizzazione (a destra) ----------
+// Compare solo con un mobile in mano. Dall'alto: anteprima e nome, stile,
+// uno slot per riga con le sue opzioni, i due colori (tessuto e struttura).
+// Il pannello si ridisegna solo quando il mobile in mano cambia davvero.
+
+function createCustomPanel(placement: Placement, thumbnailer: Thumbnailer): { update(state: PlacementState): void } {
+  const el = document.createElement('div');
+  el.className = 'custom';
+  document.body.appendChild(el);
+  let drawn = '';
+
+  // Un solo ascoltatore per tutti i pulsanti: ognuno dice cosa fa nei suoi data-.
+  el.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!btn || btn.disabled) return;
+    const { slot, value, style, color, reset } = btn.dataset;
+    if (slot && value) placement.setOption(slot, value);
+    else if (style) placement.setStyle(style as keyof typeof STYLES);
+    else if (color) placement.setColorSlot(color as 'fabric' | 'frame');
+    else if (reset !== undefined) placement.resetToPreset();
+  });
+
+  return {
+    update(state) {
+      const spec = state.held;
+      const base = spec ? findBase(spec.base) : undefined;
+      el.classList.toggle('show', !!base);
+      if (!spec || !base) {
+        drawn = '';
+        return;
+      }
+      const key = `${specKey(spec)}|${state.colorSlot}|${state.presetId}|${state.customized}`;
+      if (key === drawn) return;
+      drawn = key;
+      el.innerHTML = panelHtml(spec, base, state, thumbnailer.render(spec));
+    },
+  };
+}
+
+function panelHtml(spec: FurnitureSpec, base: BaseDef, state: PlacementState, preview: string): string {
+  const preset = state.presetId ? findPreset(state.presetId) : undefined;
+  const title = preset ? preset.name : base.name;
+  const status = state.moving ? 'stai modificando questo' : state.customized ? 'personalizzato' : 'come da catalogo';
+  // Il nome della base si ripete sotto solo se il titolo è un nome proprio (es. "Divano Oslo").
+  const sub = title === base.name ? status : `${base.name} · ${status}`;
+  const chip = (attrs: string, label: string, active: boolean, disabled = false, hint = '') =>
+    `<button class="chip${active ? ' active' : ''}" ${attrs}${disabled ? ' disabled' : ''}${hint ? ` title="${hint}"` : ''}>${label}</button>`;
+  const row = (label: string, chips: string) => `<div class="custom-row"><div class="custom-label">${label}</div><div class="chips">${chips}</div></div>`;
+
+  const parts: string[] = [];
+  parts.push(`
+    <div class="custom-head">
+      <img src="${preview}" alt="" draggable="false" />
+      <div>
+        <div class="custom-name">${title}</div>
+        <div class="custom-sub">${sub}</div>
+      </div>
+    </div>`);
+  if (base.styled) {
+    parts.push(row('Stile', STYLE_IDS.map((id) => chip(`data-style="${id}"`, STYLES[id].name, spec.style === id)).join('')));
+  }
+  for (const slot of base.slots) {
+    const chips = slot.options.map((o) => {
+      const allowed = optionAllowed(o, spec.options);
+      return chip(`data-slot="${slot.id}" data-value="${o.id}"`, o.label, spec.options[slot.id] === o.id, !allowed, allowed ? '' : onlyIfHint(base, o));
+    });
+    parts.push(row(slot.label, chips.join('')));
+  }
+  const colors = base.colorSlots.map((c) => {
+    const id = spec.colors[c.id];
+    const active = state.colorSlot === c.id;
+    return `<button class="color-pick${active ? ' active' : ''}" data-color="${c.id}" title="${c.label}: poi scegli un colore nella barra">
+        <span class="color-dot" style="background:${paletteCss(id)}"></span>
+        <span><b>${c.label}</b><small>${paletteColor(id).name}</small></span>
+      </button>`;
+  });
+  parts.push(`<div class="custom-row"><div class="custom-label">Colori</div><div class="color-picks">${colors.join('')}</div></div>`);
+  if (base.colorSlots.length > 1) parts.push(`<div class="custom-note">Scegli quale, poi clic su un colore nella barra</div>`);
+  if (state.customized && !state.moving) parts.push(`<button class="custom-reset" data-reset>Torna a ${title}</button>`);
+  return parts.join('');
+}
+
+/** Spiega perché un'opzione è spenta, es. "Solo con 3 posti". */
+function onlyIfHint(base: BaseDef, option: OptionDef): string {
+  const needs = Object.entries(option.onlyIf ?? {}).map(([slotId, value]) => {
+    const slot = base.slots.find((s) => s.id === slotId);
+    return slot?.options.find((o) => o.id === value)?.label ?? value;
+  });
+  return `Solo con ${needs.join(' e ')}`;
 }
 
 // ---------- Barra della memoria (in alto a destra) ----------

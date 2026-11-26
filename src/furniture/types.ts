@@ -1,0 +1,91 @@
+// Le "parole" del costruttore modulare: cosa sono una base, uno slot, una
+// scelta e un mobile descritto per intero. Solo tipi, niente grafica.
+import type { PaletteId } from '../palette';
+import type { Kit } from './kit';
+import type { StyleRules } from './styles';
+import type { Tones } from '../palette';
+
+/** I due stili trasversali. */
+export type StyleId = 'moderno' | 'classico';
+
+/**
+ * I due slot colore di ogni mobile (sempre nomi della tavolozza):
+ * - `fabric` (tessuto): la parte morbida e "principale" (coperta, imbottitura);
+ * - `frame` (struttura): gambe, telaio, cornici.
+ * I mobili semplici usano solo `fabric` (mostrato come "Colore").
+ */
+export type ColorSlotId = 'fabric' | 'frame';
+export type FurnitureColors = Record<ColorSlotId, PaletteId>;
+
+/**
+ * Un mobile descritto per intero: è QUESTO che si salva e che l'annulla
+ * ricorda. La geometria si ricostruisce sempre da qui.
+ */
+export interface FurnitureSpec {
+  /** Quale base (es. "divano"). */
+  base: string;
+  /** Per ogni slot della base, l'opzione scelta (es. { posti: "3" }). */
+  options: Record<string, string>;
+  style: StyleId;
+  colors: FurnitureColors;
+}
+
+/** Un'opzione di uno slot (es. "Sinistra" nello slot "Chaise longue"). */
+export interface OptionDef {
+  id: string;
+  label: string;
+  /**
+   * Regola di compatibilità, scritta come dato: l'opzione si può scegliere solo
+   * se gli altri slot hanno questi valori (es. { posti: "3" }).
+   */
+  onlyIf?: Record<string, string>;
+}
+
+/** Uno slot: una "domanda" sul mobile con le sue risposte possibili. */
+export interface SlotDef {
+  id: string;
+  label: string;
+  options: OptionDef[];
+  /** L'opzione di partenza. */
+  default: string;
+}
+
+/** Quello che una base riceve per costruirsi. */
+export interface BuildContext {
+  kit: Kit;
+  style: StyleRules;
+  /** Tonalità dei due colori (vedi `tonesOf` in palette.ts). */
+  fabric: Tones;
+  frame: Tones;
+  /** Le scelte, già controllate (ogni slot ha un'opzione valida). */
+  options: Record<string, string>;
+  /** Misura in celle dell'ingombro (rettangolo che contiene l'impronta). */
+  width: number;
+  depth: number;
+}
+
+/** Impronta di una base: le celle occupate, prima della rotazione. */
+export interface Footprint {
+  /** Misura del rettangolo che la contiene (lungo x e lungo z). */
+  width: number;
+  depth: number;
+  /** Celle occupate, con x da 0 a width-1 e z da 0 a depth-1. */
+  cells: { x: number; z: number }[];
+}
+
+/** Una base: un tipo di mobile con i suoi slot e il modo di costruirsi. */
+export interface BaseDef {
+  id: string;
+  name: string;
+  /** Etichetta del catalogo (solo per raggruppare). */
+  category: string;
+  slots: SlotDef[];
+  /** Quali slot colore usa e come si chiamano nel pannello. Il primo è quello del pennello. */
+  colorSlots: { id: ColorSlotId; label: string }[];
+  /** Falso = lo stile non cambia nulla (il pannello non lo mostra). */
+  styled: boolean;
+  /** Celle occupate in base alle scelte (es. la chaise longue fa una L). */
+  footprint(options: Record<string, string>): Footprint;
+  /** Costruisce il modello: centrato nell'origine, base a y = 0, davanti verso +z. */
+  build(ctx: BuildContext): void;
+}

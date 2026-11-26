@@ -56,6 +56,10 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 | D1 | Colore degli oggetti | No / Tavolozza / Colore libero | Tavolozza unica di colori standard per tutti gli elementi (12 colori, niente colore libero) | DECISA |
 | D2 | Pavimento e pareti | Fissi / Materiali e colori a scelta | Colori a scelta dalla stessa tavolozza unica dei mobili (materiali come legno o piastrelle: eventuale extra futuro) | DECISA |
 | D3 | Luce | Fissa / Giorno-notte / Lampade che illuminano | Fissa all'inizio, giorno-notte come "bonus wow" | APERTA |
+| D4 | Struttura del catalogo | Un prodotto per ogni variante / Basi con parti personalizzabili | Basi modulari: ogni mobile è una base (letto, divano...) con parametri e 3-4 slot di parti a scelta. Le categorie sono solo etichette del catalogo | DECISA |
+| D5 | Stili | Nessuno / Pochi stili trasversali | Due stili per cominciare, **moderno** e **classico** (scandinavo eventualmente dopo). Lo stile è una regola che vale per tutti i pezzi, non un prodotto | DECISA |
+| D6 | Colori per mobile | Uno / Due / Uno per parte | **Due slot colore** per mobile (struttura + tessuto), sempre dalla tavolozza unica; i dettagli si abbinano da soli con `tonesOf` | DECISA |
+| D7 | Preset | No / Sì | Una voce per base nel catalogo (si parte da lì e si personalizza tutto dal pannello); i preset con nome restano nel codice per un uso futuro | DECISA |
 
 ### E. Stile e sensazioni
 
@@ -86,6 +90,8 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 | 3 | Personalizzazione | Colori degli oggetti, pavimento, pareti |
 | 4 | Memoria | Salvataggio automatico, annulla/ripeti |
 | 5 | Grafica vera | Modelli di mobili al posto dei cubi, luci morbide |
+| 5b | Costruttore modulare | Pezzi riutilizzabili + basi + stili + preset; letto e divano personalizzabili (dimensione, parti, stile, 2 colori) con un pannello dedicato |
+| 5c | Catalogo modulare completo | Gli altri mobili convertiti nel nuovo sistema e qualche base nuova (poco più che dati) |
 | 6 | Rifinitura | Suoni, animazioni, menu, schermata iniziale |
 | 7 | Extra e pubblicazione | Oggetti a parete, oggetti impilati, giorno-notte, link pubblico |
 
@@ -149,4 +155,27 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - **Animazioni**: il mobile in mano scivola da una cella all'altra e ruota con un giro morbido (sempre dalla parte più breve), con un piccolo saltello a ogni scatto. Restano il pop della posa, il saltello del cambio colore e lo svanire dell'eliminazione.
   - Salvataggio, annulla/ripeti e catalogo invariati: il formato del salvataggio non è cambiato (resta versione 1).
   - Non fatto apposta: contorno dei mobili e occlusione ambientale "vera" (sarebbero effetti di post-produzione, più pesanti); il velo d'ombra dà già buona parte dell'effetto.
-- PROSSIMO PASSO: Fase 6 in una nuova chat — rifinitura: suoni, menu, schermata iniziale (e lo zoom della camera con finestre strette, vedi note Fase 1-2).
+- 2026-11-26 — **Decisione di regia: costruttore modulare** (D4-D7). Invece di un catalogo con un prodotto per ogni variante, ogni mobile diventa una base con parametri e slot di parti personalizzabili, costruita con pezzi riutilizzabili (gamba, cuscino, pannello, imbottitura...). Stili moderno e classico come regole trasversali, 2 slot colore (struttura + tessuto), preset con nome nel catalogo. Si parte con letto e divano per validare il sistema (Fase 5b), poi si convertono gli altri (5c). La rifinitura (6) slitta dopo, così menu e pannelli nascono già pensati per la personalizzazione.
+- 2026-11-26 — **Fase 5b COMPLETATA.** I mobili si costruiscono a pezzi: letto e divano si personalizzano da un pannello.
+  - **Catalogo: una voce per base** (scelta di Alessio): Letto, Divano, Tavolo, Sedia, Libreria, Pianta, raggruppati per categoria (Camera, Soggiorno, Decorazioni; le categorie sono solo etichette). Tasti 1-6. Ogni voce parte da una configurazione sensata (letto matrimoniale moderno, divano 3 posti moderno) e tutte le opzioni stanno nel pannello. Le combinazioni con nome (Letto Brezza, Letto Vienna, Divano Oslo, Divano Firenze) restano scritte in `presets.ts` come `IDEAS`, non mostrate, per un uso futuro.
+  - **Pannello di personalizzazione** a destra, solo quando hai un mobile in mano (preso dal catalogo o ripreso dalla stanza): anteprima e nome, stile (Moderno / Classico), una riga per slot con le opzioni, i due colori (Tessuto e Struttura). Clic su uno dei due colori e poi su un colore della barra. Le opzioni non compatibili sono spente e dicono perché ("Solo con 3 posti"). "Torna a ..." riporta la voce del catalogo com'era in partenza. Il catalogo ricorda l'ultima personalizzazione di ogni voce (l'icona si aggiorna), finché la pagina resta aperta.
+  - **Letto**: dimensione (singolo 1x3, una piazza e mezza 2x3, matrimoniale 2x3), testata (nessuna / bassa / alta), copriletto (piumone / trapunta / solo lenzuolo), cuscini (semplici / con decorativi / nessuno).
+  - **Divano**: posti (2 / 3), chaise longue (nessuna / a sinistra / a destra, solo col 3 posti; sinistra e destra viste da davanti), braccioli (larghi / sottili / nessuno), cuscini decorativi (nessuno / due / tanti). Con la chaise l'impronta è a L: anteprima, rotazione nelle 4 direzioni e collisioni seguono la L (la cella vuota dell'incavo resta libera per altri mobili).
+  - **Stili**: moderno = spigoli netti, gambe sottili e dritte più alte, imbottiture lisce, braccioli squadrati, cuscini di schienale sciolti. Classico = spigoli morbidi, gambe tornite, capitonné con bottoni (testata, schienale, cuscinetti), braccioli a rullo, pomelli e pediera, cuscini a rullo.
+  - **Colori**: tessuto = parte morbida e principale; struttura = gambe, telaio, cornici. Materasso e cuscini da letto restano crema fissi. Il pennello tinge il tessuto. Tavolo, sedia, pianta e libreria per ora hanno un solo colore ("Colore") e nessuna opzione: sono "basi semplici" con le forme della Fase 5, identiche.
+  - **Spostare e modificare un mobile posato**: clic per riprenderlo in mano, cambi quello che vuoi nel pannello (mentre il mouse è sul pannello l'anteprima resta al suo posto), clic per riposarlo. Esc lo rimette com'era prima. Annulla/ripeti coprono anche questi cambi (posa + modifiche = un passo).
+  - **Salvataggio, versione 2**: per ogni mobile si salvano solo le scelte (base, opzioni, stile, due colori), mai la geometria. Le stanze salvate nella versione 1 si convertono da sole al caricamento (il vecchio colore diventa il tessuto, struttura nocciola, il letto di prima diventa un matrimoniale classico con testata alta). Scelte sconosciute o non compatibili vengono corrette, mobili sconosciuti saltati.
+  - **Codice nuovo** in `src/furniture/` (sostituisce `catalog.ts` e `models.ts`):
+    - `types.ts` — le parole del sistema: base, slot, opzione, descrizione di un mobile (`FurnitureSpec`);
+    - `kit.ts` — i mattoncini (box smussati, cilindri, rulli, palline, foglie, velo d'ombra);
+    - `styles.ts` — le regole dei due stili (solo dati);
+    - `parts.ts` — i pezzi riutilizzabili (gamba, gambe, telaio, imbottitura capitonné, testata, bracciolo, cuscino, rullo), ognuno si disegna secondo lo stile;
+    - `bases/` — un file per base (`letto.ts`, `divano.ts`, `semplici.ts`) e l'elenco in `bases/index.ts`;
+    - `spec.ts` — regole generiche: controllo e correzione delle scelte, compatibilità (`onlyIf`), impronta ruotata, firma di un mobile;
+    - `builder.ts` — il costruttore generico: da descrizione a modello 3D;
+    - `presets.ts` — il catalogo: una voce per base (`PRESETS`) più le combinazioni con nome per il futuro (`IDEAS`).
+  - **Come si aggiunge un'opzione**: in `bases/<base>.ts` si aggiunge `{ id, label }` alle `options` dello slot (con `onlyIf: { slot: valore }` se vale solo con certe scelte) e si disegna il caso nel `build` della base, usando i pezzi di `parts.ts`.
+  - **Come si aggiunge una base**: un file in `bases/` con nome, categoria, slot, slot colore, `footprint` (le celle occupate, anche non rettangolari) e `build`; una riga in `bases/index.ts`; la sua voce di partenza in `PRESETS` (`presets.ts`). Il resto (pannello, rotazione, collisioni, salvataggio, annulla) funziona da solo.
+  - **Come si aggiunge uno stile**: una riga in `styles.ts`; se serve un aspetto nuovo, un caso in più nei pezzi di `parts.ts`.
+  - Nota per dopo: con la finestra molto stretta la barra scorre di lato (6 mobili + gomma + colori). Da ripensare nella Fase 6 insieme allo zoom.
+- PROSSIMO PASSO: Fase 5c in una nuova chat — convertire tavolo, sedia, libreria e pianta in basi modulari complete (slot, stili, due colori) e aggiungere qualche base nuova.

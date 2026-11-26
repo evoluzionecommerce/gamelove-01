@@ -1,0 +1,90 @@
+// Regole generiche sulle "descrizioni" dei mobili (FurnitureSpec), valide per
+// ogni base: controllo delle scelte, compatibilità tra opzioni, impronta sulla
+// griglia (anche ruotata) e una "firma" per riconoscere due mobili uguali.
+// Niente disegno qui: la grafica sta in builder.ts.
+import { isPaletteId } from '../palette';
+import { findBase } from './bases';
+import { isStyleId } from './styles';
+import type { BaseDef, Footprint, FurnitureSpec, OptionDef, StyleId } from './types';
+
+/** Stile di ripiego (e quello delle basi senza stile, così il salvataggio ha sempre un valore). */
+const NEUTRAL_STYLE: StyleId = 'moderno';
+
+/** Vero se l'opzione è compatibile con le altre scelte (regola `onlyIf`). */
+export function optionAllowed(option: OptionDef, options: Record<string, string>): boolean {
+  if (!option.onlyIf) return true;
+  return Object.entries(option.onlyIf).every(([slot, value]) => options[slot] === value);
+}
+
+/**
+ * Rende valida una descrizione: base esistente, ogni slot con un'opzione
+ * esistente e compatibile, stile e colori validi. Restituisce null solo se la
+ * base non esiste. Serve sia al caricamento sia dopo ogni cambio nel pannello
+ * (es. passando a 2 posti la chaise longue torna "nessuna").
+ */
+export function normalizeSpec(raw: FurnitureSpec): FurnitureSpec | null {
+  const base = findBase(raw.base);
+  if (!base) return null;
+  const options: Record<string, string> = {};
+  // Prima i valori richiesti (o quelli di partenza), poi il controllo di
+  // compatibilità, slot per slot nell'ordine in cui sono scritti.
+  for (const slot of base.slots) {
+    const wanted = raw.options?.[slot.id];
+    options[slot.id] = slot.options.some((o) => o.id === wanted) ? wanted : slot.default;
+  }
+  for (const slot of base.slots) {
+    const current = slot.options.find((o) => o.id === options[slot.id]);
+    if (current && optionAllowed(current, options)) continue;
+    const fallback = [slot.options.find((o) => o.id === slot.default), ...slot.options].find(
+      (o) => o && optionAllowed(o, options),
+    );
+    options[slot.id] = fallback?.id ?? slot.default;
+  }
+  const style = base.styled && isStyleId(raw.style) ? raw.style : NEUTRAL_STYLE;
+  const fabric = isPaletteId(raw.colors?.fabric ?? '') ? raw.colors.fabric : 'crema';
+  const frame = isPaletteId(raw.colors?.frame ?? '') ? raw.colors.frame : 'nocciola';
+  return { base: base.id, options, style, colors: { fabric, frame } };
+}
+
+export function baseOf(spec: FurnitureSpec): BaseDef {
+  const base = findBase(spec.base);
+  if (!base) throw new Error(`Base sconosciuta: ${spec.base}`);
+  return base;
+}
+
+/** Impronta della base con queste scelte, prima della rotazione. */
+export function footprintOf(spec: FurnitureSpec): Footprint {
+  return baseOf(spec).footprint(spec.options);
+}
+
+/**
+ * Impronta ruotata di `rotation` quarti di giro, nello stesso verso del
+ * modello 3D (vedi placement.ts). Ogni quarto di giro: la cella (x, z) di un
+ * rettangolo largo w e profondo d va in (d - 1 - z, x), e w e d si scambiano.
+ */
+export function rotateFootprint(fp: Footprint, rotation: number): Footprint {
+  let { width, depth, cells } = fp;
+  for (let i = 0; i < rotation; i++) {
+    const d = depth;
+    cells = cells.map((c) => ({ x: d - 1 - c.z, z: c.x }));
+    [width, depth] = [depth, width];
+  }
+  return { width, depth, cells };
+}
+
+/** Firma testuale di un mobile: due mobili con la stessa firma sono identici. */
+export function specKey(spec: FurnitureSpec): string {
+  const opts = Object.keys(spec.options)
+    .sort()
+    .map((k) => `${k}=${spec.options[k]}`)
+    .join(',');
+  return `${spec.base}|${opts}|${spec.style}|${spec.colors.fabric}/${spec.colors.frame}`;
+}
+
+export function sameSpec(a: FurnitureSpec, b: FurnitureSpec): boolean {
+  return specKey(a) === specKey(b);
+}
+
+export function cloneSpec(spec: FurnitureSpec): FurnitureSpec {
+  return { ...spec, options: { ...spec.options }, colors: { ...spec.colors } };
+}

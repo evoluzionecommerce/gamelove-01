@@ -3,9 +3,12 @@
 // Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica di conseguenza.
 import * as THREE from 'three';
 import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, cellToWorld } from './constants';
-import { CATALOG, findEntry, type CatalogEntry } from './catalog';
-import { CONTACT_SHADOW, buildModel } from './models';
-import { Grid, footprintCells, footprintSize, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
+import { CONTACT_SHADOW } from './furniture/kit';
+import { buildFurniture } from './furniture/builder';
+import { PRESETS, findPreset } from './furniture/presets';
+import { baseOf, cloneSpec, normalizeSpec, sameSpec, specKey } from './furniture/spec';
+import type { ColorSlotId, FurnitureSpec, StyleId } from './furniture/types';
+import { Grid, placedFootprint, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
 import { paletteCss, type PaletteId } from './palette';
 import type { Room } from './room';
 import type { RoomDoc } from './roomDoc';
@@ -13,28 +16,47 @@ import type { RoomDoc } from './roomDoc';
 /** Cosa sta facendo il giocatore in questo momento. */
 export type Tool =
   | { kind: 'idle' }
-  | { kind: 'holding'; entry: CatalogEntry; rotation: Rotation; color: PaletteId; movingFrom: PlacedItem | null }
+  /**
+   * Un mobile in mano: com'è fatto (`spec`), da quale preset del catalogo
+   * viene (null se l'hai ripreso dalla stanza), come è ruotato e, se lo stai
+   * spostando, com'era prima di prenderlo.
+   */
+  | { kind: 'holding'; spec: FurnitureSpec; presetId: string | null; rotation: Rotation; movingFrom: PlacedItem | null }
   | { kind: 'erase' }
   /** Pennello: un clic su mobile, pavimento o parete lo colora con `color`. */
   | { kind: 'paint'; color: PaletteId };
 
 export interface PlacementState {
   tool: Tool['kind'];
-  /** Il mobile in mano (id del catalogo), se c'è. */
-  entryId: string | null;
+  /** Il preset del catalogo in mano, se c'è. */
+  presetId: string | null;
+  /** Com'è fatto il mobile in mano (null se non hai niente in mano). */
+  held: FurnitureSpec | null;
+  /** Vero se il mobile in mano è diverso dal preset di partenza. */
+  customized: boolean;
   /** Vero se il mobile in mano era già posato e lo stiamo spostando. */
   moving: boolean;
-  /** Colore del mobile in mano o del pennello (null se nessuno dei due). */
+  /** Quale dei due colori del mobile in mano cambia la tavolozza. */
+  colorSlot: ColorSlotId;
+  /** Colore evidenziato nella tavolozza: quello dello slot attivo o del pennello. */
   color: PaletteId | null;
-  /** Con che colore esce ogni mobile del catalogo (l'ultimo scelto). */
-  entryColors: Readonly<Record<string, PaletteId>>;
+  /** Com'esce ogni preset del catalogo (l'ultima personalizzazione). */
+  presetSpecs: Readonly<Record<string, FurnitureSpec>>;
 }
 
 export interface Placement {
   /** Da chiamare a ogni fotogramma: fa avanzare le animazioni. */
   update(deltaSeconds: number): void;
-  /** Prende in mano un mobile del catalogo (se è già in mano, lo rimette giù). */
-  selectEntry(id: string): void;
+  /** Prende in mano un preset del catalogo (se è già in mano, lo rimette giù). */
+  selectPreset(id: string): void;
+  /** Pannello: cambia l'opzione di uno slot del mobile in mano. */
+  setOption(slot: string, value: string): void;
+  /** Pannello: cambia lo stile del mobile in mano. */
+  setStyle(style: StyleId): void;
+  /** Pannello: sceglie quale dei due colori cambia la tavolozza. */
+  setColorSlot(slot: ColorSlotId): void;
+  /** Pannello: riporta il mobile in mano com'era il suo preset. */
+  resetToPreset(): void;
   /** Accende o spegne la gomma. */
   toggleEraser(): void;
   /**
@@ -108,7 +130,7 @@ export function createPlacement(opts: {
 
   let tool: Tool = { kind: 'idle' };
   let ghost: THREE.Group | null = null;
-  /** Mobile e colore da cui è stato costruito il fantasma (per riusarlo). */
+  /** Firma del mobile da cui è stato costruito il fantasma (per riusarlo). */
   let ghostKey: string | null = null;
   /** Dove il fantasma "vuole" andare: ci arriva scivolando (vedi update). */
   const ghostGoal = { position: new THREE.Vector3(), angle: 0 };
@@ -122,8 +144,10 @@ export function createPlacement(opts: {
   let hoveredItemId: number | null = null;
   /** Pavimento o parete sotto il pennello. */
   let hoveredSurface: Surface | null = null;
-  /** Ultimo colore scelto per ogni mobile del catalogo. */
-  const entryColors: Record<string, PaletteId> = Object.fromEntries(CATALOG.map((e) => [e.id, e.color]));
+  /** Ultima personalizzazione di ogni preset del catalogo (dura finché la pagina è aperta). */
+  const presetSpecs: Record<string, FurnitureSpec> = Object.fromEntries(PRESETS.map((p) => [p.id, cloneSpec(p.spec)]));
+  /** Quale colore del mobile in mano cambia la tavolozza. */
+  let colorSlot: ColorSlotId = 'fabric';
   /** Ultimo colore usato col pennello. */
   let brushColor: PaletteId = 'pesca';
   /** Dove il fantasma si poserebbe adesso, se il clic fosse valido. */
@@ -132,12 +156,17 @@ export function createPlacement(opts: {
   // ---------- Stato e notifiche ----------
 
   function currentState(): PlacementState {
+    const held = tool.kind === 'holding' ? tool : null;
+    const preset = held?.presetId ? findPreset(held.presetId) : undefined;
     return {
       tool: tool.kind,
-      entryId: tool.kind === 'holding' ? tool.entry.id : null,
-      moving: tool.kind === 'holding' && tool.movingFrom !== null,
-      color: tool.kind === 'holding' || tool.kind === 'paint' ? tool.color : null,
-      entryColors: { ...entryColors },
+      presetId: held?.presetId ?? null,
+      held: held ? cloneSpec(held.spec) : null,
+      customized: !!preset && !!held && !sameSpec(preset.spec, held.spec),
+      moving: !!held?.movingFrom,
+      colorSlot,
+      color: held ? held.spec.colors[colorSlot] : tool.kind === 'paint' ? tool.color : null,
+      presetSpecs: { ...presetSpecs },
     };
   }
 
@@ -220,10 +249,8 @@ export function createPlacement(opts: {
   }
 
   function addItemMesh(item: PlacedItem, anim: 'pop' | 'bump' = 'pop'): void {
-    const entry = findEntry(item.catalogId);
-    if (!entry) return;
-    const { w, d } = footprintSize(entry.width, entry.depth, item.rotation);
-    const group = buildModel(entry.model, entry.width, entry.depth, item.color);
+    const { w, d } = placedFootprint(item.spec, item.rotation, item.origin);
+    const group = buildFurniture(item.spec);
     group.position.copy(footprintCenter(item.origin, w, d));
     group.rotation.y = (-Math.PI / 2) * item.rotation;
     group.userData.itemId = item.id;
@@ -276,14 +303,16 @@ export function createPlacement(opts: {
   }
 
   /** Crea (o riusa) il fantasma del mobile in mano: stesso modello, semitrasparente. */
-  function ensureGhost(entry: CatalogEntry, color: PaletteId): THREE.Group {
-    const key = `${entry.id}:${color}`;
+  function ensureGhost(spec: FurnitureSpec): THREE.Group {
+    const key = specKey(spec);
     if (ghost && ghostKey === key) return ghost;
     if (ghost) {
       scene.remove(ghost);
       disposeObject(ghost);
     }
-    ghost = buildModel(entry.model, entry.width, entry.depth, color);
+    const hadGhost = ghost !== null && ghost.visible;
+    const keep = ghost ? { position: ghost.position.clone(), angle: ghost.rotation.y } : null;
+    ghost = buildFurniture(spec);
     ghost.traverse((o) => {
       if (o.name === CONTACT_SHADOW) o.visible = false;
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
@@ -297,7 +326,15 @@ export function createPlacement(opts: {
     ghost.name = 'ghost';
     ghost.visible = false;
     ghostKey = key;
-    ghostSnap = true; // un fantasma nuovo compare subito al suo posto
+    if (hadGhost && keep) {
+      // Stesso mobile appena personalizzato: riparte da dove era, con un saltello.
+      ghost.position.copy(keep.position);
+      ghost.rotation.y = keep.angle;
+      ghost.visible = true;
+      ghostHop = 0;
+    } else {
+      ghostSnap = true; // un fantasma nuovo compare subito al suo posto
+    }
     scene.add(ghost);
     return ghost;
   }
@@ -360,11 +397,17 @@ export function createPlacement(opts: {
     setHoveredSurface(null);
     if (tool.kind === 'holding') {
       setHovered(null);
-      const g = ensureGhost(tool.entry, tool.color);
+      const g = ensureGhost(tool.spec);
       const p = groundPointInCells();
-      const { w, d } = footprintSize(tool.entry.width, tool.entry.depth, tool.rotation);
-      // Il centro dell'impronta segue il mouse e "scatta" sulle celle.
-      const origin = p ? { x: Math.round(p.x - w / 2), z: Math.round(p.z - d / 2) } : null;
+      const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
+      // Il centro dell'impronta segue il mouse e "scatta" sulle celle. Se il
+      // mouse è fuori (per esempio sul pannello) e stai spostando un mobile,
+      // l'anteprima resta al suo posto di prima: vedi le modifiche lì.
+      const origin = p
+        ? { x: Math.round(p.x - w / 2), z: Math.round(p.z - d / 2) }
+        : tool.movingFrom
+          ? { ...tool.movingFrom.origin }
+          : null;
       const tooFar =
         !origin ||
         origin.x + w < -2 ||
@@ -378,7 +421,7 @@ export function createPlacement(opts: {
         canvas.style.cursor = 'default';
         return;
       }
-      const cells = footprintCells(origin, w, d);
+      const { cells } = placedFootprint(tool.spec, tool.rotation, origin);
       const valid = grid.canPlace(cells);
       target = { origin, cells, valid };
       moveGhostTo(g, footprintCenter(origin, w, d), (-Math.PI / 2) * tool.rotation);
@@ -402,11 +445,10 @@ export function createPlacement(opts: {
   function placeHeld(): void {
     if (tool.kind !== 'holding' || !target || !target.valid) return;
     const item = grid.place({
-      catalogId: tool.entry.id,
+      spec: tool.spec,
       origin: target.origin,
       rotation: tool.rotation,
       cells: target.cells,
-      color: tool.color,
     });
     if (!item) return;
     addItemMesh(item);
@@ -431,10 +473,9 @@ export function createPlacement(opts: {
   function pickUp(id: number): void {
     const item = grid.remove(id);
     if (!item) return;
-    const entry = findEntry(item.catalogId);
     removeItemMesh(id, false);
-    if (!entry) return;
-    setTool({ kind: 'holding', entry, rotation: item.rotation, color: item.color, movingFrom: item });
+    holdSpec(item.spec);
+    setTool({ kind: 'holding', spec: cloneSpec(item.spec), presetId: null, rotation: item.rotation, movingFrom: item });
   }
 
   function erase(id: number): void {
@@ -445,11 +486,15 @@ export function createPlacement(opts: {
     refresh();
   }
 
-  /** Pennello su un mobile posato: cambia il suo colore con un saltello. */
+  /** Pennello su un mobile posato: cambia il suo colore principale con un saltello. */
   function paintItem(id: number, color: PaletteId): void {
     const current = grid.getItem(id);
-    if (!current || current.color === color) return;
-    const item = grid.recolor(id, color);
+    if (!current) return;
+    const slot = baseOf(current.spec).colorSlots[0].id;
+    if (current.spec.colors[slot] === color) return;
+    const spec = cloneSpec(current.spec);
+    spec.colors[slot] = color;
+    const item = grid.updateSpec(id, spec);
     if (!item) return;
     setHovered(null);
     removeItemMesh(id, false);
@@ -486,7 +531,7 @@ export function createPlacement(opts: {
       }
       before.delete(key);
       meshes.delete(old.id);
-      if (old.color === item.color) {
+      if (sameSpec(old.spec, item.spec)) {
         // Stesso mobile, stesso posto: si tiene il modello che c'è già.
         mesh.userData.itemId = item.id;
         meshes.set(item.id, mesh);
@@ -504,6 +549,30 @@ export function createPlacement(opts: {
 
     if (wasMoving) setTool({ kind: 'idle' });
     else refresh();
+  }
+
+  /** Ogni base sceglie i suoi slot colore: se quello attivo non c'è, si torna al primo. */
+  function holdSpec(spec: FurnitureSpec): void {
+    const slots = baseOf(spec).colorSlots;
+    if (!slots.some((c) => c.id === colorSlot)) colorSlot = slots[0].id;
+  }
+
+  /**
+   * Cambia il mobile in mano (dal pannello o dalla tavolozza). Le scelte
+   * vengono ricontrollate (compatibilità tra opzioni) e, se viene dal
+   * catalogo, il catalogo se lo ricorda per la prossima volta.
+   */
+  function editHeld(change: (spec: FurnitureSpec) => void): void {
+    if (tool.kind !== 'holding') return;
+    const draft = cloneSpec(tool.spec);
+    change(draft);
+    const spec = normalizeSpec(draft);
+    if (!spec || sameSpec(spec, tool.spec)) return;
+    tool = { ...tool, spec };
+    holdSpec(spec);
+    if (tool.presetId) presetSpecs[tool.presetId] = cloneSpec(spec);
+    refresh();
+    emit();
   }
 
   function rotate(): void {
@@ -608,12 +677,39 @@ export function createPlacement(opts: {
       }
     },
 
-    selectEntry(id) {
-      const entry = findEntry(id);
-      if (!entry) return;
-      const wasSame = tool.kind === 'holding' && tool.entry.id === id && !tool.movingFrom;
+    selectPreset(id) {
+      const spec = presetSpecs[id];
+      if (!spec) return;
+      const wasSame = tool.kind === 'holding' && tool.presetId === id && !tool.movingFrom;
       cancel(); // se stavi spostando un mobile, torna al suo posto
-      if (!wasSame) setTool({ kind: 'holding', entry, rotation: 0, color: entryColors[entry.id], movingFrom: null });
+      if (wasSame) return;
+      holdSpec(spec);
+      setTool({ kind: 'holding', spec: cloneSpec(spec), presetId: id, rotation: 0, movingFrom: null });
+    },
+
+    setOption(slot, value) {
+      editHeld((spec) => {
+        spec.options[slot] = value;
+      });
+    },
+
+    setStyle(style) {
+      editHeld((spec) => {
+        spec.style = style;
+      });
+    },
+
+    setColorSlot(slot) {
+      if (tool.kind !== 'holding' || colorSlot === slot) return;
+      if (!baseOf(tool.spec).colorSlots.some((c) => c.id === slot)) return;
+      colorSlot = slot;
+      emit();
+    },
+
+    resetToPreset() {
+      if (tool.kind !== 'holding' || !tool.presetId) return;
+      const preset = findPreset(tool.presetId);
+      if (preset) editHeld((spec) => Object.assign(spec, cloneSpec(preset.spec)));
     },
 
     toggleEraser() {
@@ -624,11 +720,10 @@ export function createPlacement(opts: {
 
     chooseColor(color) {
       if (tool.kind === 'holding') {
-        // Il mobile in mano cambia colore, e il catalogo se lo ricorda per la prossima volta.
-        tool = { ...tool, color };
-        entryColors[tool.entry.id] = color;
-        refresh();
-        emit();
+        // Il mobile in mano cambia il colore dello slot attivo (tessuto o struttura).
+        editHeld((spec) => {
+          spec.colors[colorSlot] = color;
+        });
       } else if (tool.kind === 'paint' && tool.color === color) {
         setTool({ kind: 'idle' });
       } else {
@@ -662,9 +757,9 @@ export function createPlacement(opts: {
   };
 }
 
-/** "Carta d'identità" di un mobile posato, senza il colore (vedi applyDoc). */
+/** "Carta d'identità" di un mobile posato: base e posizione, senza scelte né colori (vedi applyDoc). */
 function itemKey(item: PlacedItem): string {
-  return `${item.catalogId}@${item.origin.x},${item.origin.z}r${item.rotation}`;
+  return `${item.spec.base}@${item.origin.x},${item.origin.z}r${item.rotation}`;
 }
 
 const cursorCache = new Map<PaletteId, string>();
