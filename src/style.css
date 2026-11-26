@@ -12,3 +12,139 @@ body {
   width: 100%;
   height: 100%;
 }
+
+/* ---------- Interfaccia sopra il gioco ---------- */
+
+body {
+  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  color: #6b5a4b;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Istruzioni in alto a sinistra */
+.help {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  padding: 12px 16px;
+  background: rgba(255, 251, 245, 0.88);
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(120, 90, 60, 0.12);
+  font-size: 13px;
+  line-height: 1.5;
+  pointer-events: none;
+  min-width: 190px;
+}
+
+.help .title {
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 6px;
+  color: #5a4a3d;
+}
+
+.help .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.help kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 7px;
+  border-radius: 7px;
+  background: #f3e6d6;
+  border-bottom: 2px solid #e2cfb8;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  color: #6b5a4b;
+}
+
+/* Barra del catalogo in basso */
+.catalog {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  max-width: calc(100vw - 32px);
+  overflow-x: auto;
+  background: rgba(255, 251, 245, 0.92);
+  border-radius: 22px;
+  box-shadow: 0 10px 30px rgba(120, 90, 60, 0.16);
+}
+
+.catalog .slot {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 84px;
+  padding: 6px 4px 6px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: #fbf3e8;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.catalog .slot:hover {
+  transform: translateY(-3px);
+  background: #fff4e0;
+}
+
+.catalog .slot.active {
+  border-color: #f2c879;
+  background: #fff1cf;
+  transform: translateY(-4px);
+}
+
+.catalog .eraser.active {
+  border-color: #f08a8a;
+  background: #fde3e3;
+}
+
+.catalog img,
+.catalog svg {
+  width: 56px;
+  height: 56px;
+  pointer-events: none;
+}
+
+.catalog .name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5a4a3d;
+}
+
+.catalog .size {
+  font-size: 11px;
+  color: #a08c78;
+}
+
+.catalog .key {
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #c4ae96;
+}
+
+.catalog .divider {
+  width: 2px;
+  margin: 8px 2px;
+  border-radius: 1px;
+  background: #eadccb;
+}

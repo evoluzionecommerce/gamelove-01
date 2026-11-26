@@ -115,4 +115,12 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - Clic su una cella libera = compare un cubo pastello (colori a rotazione) con animazione "pop" a molla. Su una cella occupata il clic non fa nulla.
   - Codice nuovo: `src/grid.ts` (stato della griglia, solo dati: quali celle sono occupate e da quale oggetto; ogni oggetto ha già una lista di celle, pronta per i mobili multi-cella), `src/placement.ts` (mouse, raycast, evidenziazione, cubi e animazione). Misure e colori nuovi in `constants.ts`.
   - Nota per dopo: con la finestra stretta e alta la stanza viene tagliata ai lati (lo zoom della camera in `scene.ts` guarda solo l'altezza). Da sistemare in una fase di rifinitura.
-- PROSSIMO PASSO: Fase 2 in una nuova chat — catalogo di 5-6 mobili, oggetti su più celle, rotazione (R), eliminazione, niente sovrapposizioni.
+- 2026-11-26 — **Fase 2 COMPLETATA.** È un gioco vero: si arreda la stanza scegliendo dal catalogo.
+  - Barra in basso con 6 mobili (letto 2x3, divano 3x1, tavolo 2x2, sedia 1x1, pianta 1x1, libreria 2x1) più la gomma. Le icone sono "foto" dei modelli fatte all'avvio. Tasti 1-6 per scegliere, G per la gomma.
+  - Scelto un mobile, segue il mouse come fantasma semitrasparente; sotto si colorano le sue celle: gialle se si può posare, rossastre (anche il mobile) se esce dalla stanza o tocca un altro mobile. Dopo la posa resti col mobile in mano per posarne altri.
+  - R ruota di 90° il mobile in mano (anche l'impronta sulla griglia). Esc lo rimette giù.
+  - Clic su un mobile posato = lo riprendi in mano per spostarlo (Esc lo riporta dov'era). Clic destro o Canc sul mobile sotto il mouse = eliminato (con piccola animazione). Gomma: clic su un mobile per toglierlo, il mobile sotto il mouse si colora di rosso.
+  - Istruzioni in alto a sinistra che cambiano in base a cosa stai facendo.
+  - Codice nuovo: `src/catalog.ts` (il catalogo, solo dati: un mobile = una riga), `src/models.ts` (forme low-poly da box e cilindri, si adattano alla misura: qui entreranno i modelli veri in Fase 5), `src/ui.ts` (barra, istruzioni, icone). `src/grid.ts` ora sa togliere oggetti e ricorda mobile, posizione e rotazione. `src/placement.ts` riscritto (fantasma, rotazione, sposta, elimina).
+  - Nota per dopo: ricaricando la pagina la stanza si svuota (arriva il salvataggio in Fase 4). La barra copre un pezzetto dell'angolo davanti della stanza con finestre basse: da sistemare insieme al problema dello zoom.
+- PROSSIMO PASSO: Fase 3 in una nuova chat — personalizzazione: colori dei mobili (tavolozza), pavimento e pareti.

@@ -1,7 +1,6 @@
 // Lo stato della griglia: quali celle sono occupate e da cosa.
 // Qui ci sono SOLO dati, niente Three.js: la grafica legge questo stato
-// ma non lo decide. Così in Fase 2 (oggetti multi-cella, rotazione,
-// eliminazione) basta allargare queste funzioni senza toccare la scena.
+// ma non lo decide.
 import { GRID_SIZE } from './constants';
 
 export interface Cell {
@@ -9,12 +8,36 @@ export interface Cell {
   z: number;
 }
 
-/** Un oggetto posato. Per ora è sempre un cubo su una sola cella. */
+/** Rotazione in quarti di giro: 0 = come da catalogo, 1 = 90°, 2 = 180°, 3 = 270°. */
+export type Rotation = 0 | 1 | 2 | 3;
+
+/** Un mobile posato nella stanza. */
 export interface PlacedItem {
   id: number;
-  /** Le celle che occupa (in Fase 2 potranno essere più di una). */
+  /** Quale mobile del catalogo è (es. "letto"). */
+  catalogId: string;
+  /** Cella in alto a sinistra dell'impronta (x e z più piccoli). */
+  origin: Cell;
+  rotation: Rotation;
+  /** Tutte le celle che occupa. */
   cells: Cell[];
   color: number;
+}
+
+export type NewItem = Omit<PlacedItem, 'id'>;
+
+/** Larghezza (x) e profondità (z) dell'impronta, dopo la rotazione. */
+export function footprintSize(width: number, depth: number, rotation: Rotation): { w: number; d: number } {
+  return rotation % 2 === 0 ? { w: width, d: depth } : { w: depth, d: width };
+}
+
+/** Elenco delle celle coperte da un mobile w x d a partire da `origin`. */
+export function footprintCells(origin: Cell, w: number, d: number): Cell[] {
+  const cells: Cell[] = [];
+  for (let dx = 0; dx < w; dx++) {
+    for (let dz = 0; dz < d; dz++) cells.push({ x: origin.x + dx, z: origin.z + dz });
+  }
+  return cells;
 }
 
 export class Grid {
@@ -45,12 +68,26 @@ export class Grid {
     return cells.length > 0 && cells.every((c) => this.isFree(c));
   }
 
-  /** Posa un oggetto. Restituisce l'oggetto creato, oppure null se non c'è posto. */
-  place(cells: Cell[], color: number): PlacedItem | null {
-    if (!this.canPlace(cells)) return null;
-    const item: PlacedItem = { id: this.nextId++, cells: cells.map((c) => ({ ...c })), color };
+  /** Posa un mobile. Restituisce l'oggetto creato, oppure null se non c'è posto. */
+  place(spec: NewItem): PlacedItem | null {
+    if (!this.canPlace(spec.cells)) return null;
+    const item: PlacedItem = {
+      ...spec,
+      id: this.nextId++,
+      origin: { ...spec.origin },
+      cells: spec.cells.map((c) => ({ ...c })),
+    };
     this.items.set(item.id, item);
     for (const c of item.cells) this.occupancy.set(Grid.key(c), item.id);
+    return item;
+  }
+
+  /** Toglie un mobile e libera le sue celle. Restituisce quello tolto, se c'era. */
+  remove(id: number): PlacedItem | undefined {
+    const item = this.items.get(id);
+    if (!item) return undefined;
+    for (const c of item.cells) this.occupancy.delete(Grid.key(c));
+    this.items.delete(id);
     return item;
   }
 
@@ -58,6 +95,10 @@ export class Grid {
   itemAt(cell: Cell): PlacedItem | undefined {
     const id = this.occupancy.get(Grid.key(cell));
     return id === undefined ? undefined : this.items.get(id);
+  }
+
+  getItem(id: number): PlacedItem | undefined {
+    return this.items.get(id);
   }
 
   allItems(): PlacedItem[] {

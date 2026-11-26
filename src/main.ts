@@ -5,6 +5,7 @@ import { createStage } from './scene';
 import { createRoom } from './room';
 import { Grid } from './grid';
 import { createPlacement } from './placement';
+import { createUI } from './ui';
 
 const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) throw new Error('Manca il contenitore #app in index.html');
@@ -22,6 +23,9 @@ const placement = createPlacement({
   floor: room.floor,
   grid,
 });
+
+// Barra del catalogo e istruzioni a schermo.
+createUI(placement);
 
 // Ciclo di disegno: aggiorna le animazioni e ridisegna la scena a ogni fotogramma.
 const timer = new THREE.Timer();
