@@ -12,7 +12,7 @@ import {
 
 export interface Room {
   group: THREE.Group;
-  /** Superficie del pavimento: in Fase 1 il mouse "punterà" questa. */
+  /** Superficie del pavimento: il mouse la "punta" col raycast. */
   floor: THREE.Mesh;
 }
 

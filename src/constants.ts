@@ -25,11 +25,23 @@ export const COLORS = {
   skyLight: 0xfff6ec,
   groundLight: 0xd8c8b4,
   sunLight: 0xffffff,
+  /** Evidenziazione della cella sotto il mouse: libera / occupata. */
+  highlightFree: 0xfff3a8,
+  highlightBusy: 0xf08a8a,
 } as const;
+
+/** Colori pastello dei cubi posati (si alternano a ogni clic). */
+export const ITEM_COLORS = [0xf7b7a3, 0xa8d8c8, 0xc5b8e8, 0xf9d98c, 0x9fc9eb, 0xf4b6cf] as const;
+
+/** Lato del cubo, un po' più piccolo della cella per lasciare respiro. */
+export const CUBE_SIZE = 0.78;
+
+/** Durata dell'animazione "pop" quando compare un oggetto, in secondi. */
+export const POP_DURATION = 0.28;
 
 /**
  * Converte una cella della griglia (colonna x, riga z, da 0 a GRID_SIZE-1)
- * nella posizione del suo centro nel mondo 3D. Servirà dalla Fase 1.
+ * nella posizione del suo centro nel mondo 3D.
  */
 export function cellToWorld(x: number, z: number): { x: number; z: number } {
   return {
@@ -40,7 +52,7 @@ export function cellToWorld(x: number, z: number): { x: number; z: number } {
 
 /**
  * Operazione inversa: da un punto sul pavimento alla cella che lo contiene.
- * Restituisce null se il punto è fuori dalla stanza. Servirà dalla Fase 1.
+ * Restituisce null se il punto è fuori dalla stanza.
  */
 export function worldToCell(wx: number, wz: number): { x: number; z: number } | null {
   const x = Math.floor((wx + ROOM_HALF) / CELL_SIZE);

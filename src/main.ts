@@ -1,7 +1,10 @@
 // Punto di partenza: monta il palco, aggiunge la stanza e avvia il ciclo di disegno.
 import './style.css';
+import * as THREE from 'three';
 import { createStage } from './scene';
 import { createRoom } from './room';
+import { Grid } from './grid';
+import { createPlacement } from './placement';
 
 const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) throw new Error('Manca il contenitore #app in index.html');
@@ -10,8 +13,20 @@ const { renderer, scene, camera } = createStage(container);
 const room = createRoom();
 scene.add(room.group);
 
-// Ciclo di disegno: ridisegna la scena a ogni fotogramma.
-// Dalla Fase 1 qui dentro aggiorneremo anche l'evidenziazione della cella.
-renderer.setAnimationLoop(() => {
+// Lo stato della griglia (solo dati) e l'interazione col mouse che lo usa.
+const grid = new Grid();
+const placement = createPlacement({
+  scene,
+  camera,
+  canvas: renderer.domElement,
+  floor: room.floor,
+  grid,
+});
+
+// Ciclo di disegno: aggiorna le animazioni e ridisegna la scena a ogni fotogramma.
+const timer = new THREE.Timer();
+renderer.setAnimationLoop((time) => {
+  timer.update(time);
+  placement.update(timer.getDelta());
   renderer.render(scene, camera);
 });

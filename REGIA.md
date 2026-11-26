@@ -110,4 +110,9 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
 - 2026-11-26 — **Fase 0 COMPLETATA.** Repo git proprio in `~/Dev/gamelove-01` (separato da quello della home). Progetto Vite + TypeScript + Three.js. Nel browser si vede la stanza vuota: pavimento 8x8 con griglia, due pareti posteriori (verde salvia e lilla), luce morbida e ombre, camera ortografica isometrica. Console senza errori.
   - Codice in `src/`: `constants.ts` (misure griglia, palette, conversioni cella <-> mondo pronte per la Fase 1), `scene.ts` (renderer, camera, luci, ridimensionamento), `room.ts` (pavimento, linee griglia, pareti), `main.ts` (avvio e ciclo di disegno).
   - Avvio: `npm run dev` (porta 5173), oppure la configurazione `gamelove-dev` in `.claude/launch.json` per il pannello browser.
-- PROSSIMO PASSO: Fase 1 in una nuova chat — cella evidenziata sotto il mouse (raycast sul pavimento + `worldToCell`), clic = compare un cubo sulla cella.
+- 2026-11-26 — **Fase 1 COMPLETATA.** Si posano cubi con il mouse.
+  - Passando sul pavimento la cella sotto il puntatore si illumina di giallo; se è già occupata diventa rossastra e il cursore mostra "vietato". Fuori dal pavimento non si evidenzia nulla.
+  - Clic su una cella libera = compare un cubo pastello (colori a rotazione) con animazione "pop" a molla. Su una cella occupata il clic non fa nulla.
+  - Codice nuovo: `src/grid.ts` (stato della griglia, solo dati: quali celle sono occupate e da quale oggetto; ogni oggetto ha già una lista di celle, pronta per i mobili multi-cella), `src/placement.ts` (mouse, raycast, evidenziazione, cubi e animazione). Misure e colori nuovi in `constants.ts`.
+  - Nota per dopo: con la finestra stretta e alta la stanza viene tagliata ai lati (lo zoom della camera in `scene.ts` guarda solo l'altezza). Da sistemare in una fase di rifinitura.
+- PROSSIMO PASSO: Fase 2 in una nuova chat — catalogo di 5-6 mobili, oggetti su più celle, rotazione (R), eliminazione, niente sovrapposizioni.
