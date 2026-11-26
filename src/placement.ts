@@ -8,6 +8,7 @@ import { buildModel } from './models';
 import { Grid, footprintCells, footprintSize, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
 import { paletteCss, type PaletteId } from './palette';
 import type { Room } from './room';
+import type { RoomDoc } from './roomDoc';
 
 /** Cosa sta facendo il giocatore in questo momento. */
 export type Tool =
@@ -45,6 +46,19 @@ export interface Placement {
   togglePaint(): void;
   /** Avvisa quando cambia lo strumento (per aggiornare la barra e le istruzioni). */
   onChange(listener: (state: PlacementState) => void): void;
+  /**
+   * Avvisa dopo ogni azione che può aver cambiato la stanza (posa, spostamento,
+   * eliminazione, colore). Serve al salvataggio e all'annulla/ripeti.
+   */
+  onRoomChange(listener: () => void): void;
+  /**
+   * Sostituisce la stanza con quella di un documento (caricamento, annulla,
+   * ripeti, nuova stanza). I mobili rimasti uguali non si muovono, quelli nuovi
+   * compaiono con il pop, quelli spariti svaniscono. Non chiama `onRoomChange`.
+   */
+  applyDoc(doc: RoomDoc): void;
+  /** Se stai spostando un mobile, lo rimette al suo posto. Restituisce true se l'ha fatto. */
+  putBackMoving(): boolean;
 }
 
 interface Anim {
@@ -87,6 +101,7 @@ export function createPlacement(opts: {
   const meshes = new Map<number, THREE.Group>();
   const anims: Anim[] = [];
   const listeners: ((s: PlacementState) => void)[] = [];
+  const roomListeners: (() => void)[] = [];
 
   let tool: Tool = { kind: 'idle' };
   let ghost: THREE.Group | null = null;
@@ -120,6 +135,10 @@ export function createPlacement(opts: {
   function emit(): void {
     const state = currentState();
     for (const l of listeners) l(state);
+  }
+
+  function roomChanged(): void {
+    for (const l of roomListeners) l();
   }
 
   function setTool(next: Tool): void {
@@ -362,6 +381,7 @@ export function createPlacement(opts: {
     });
     if (!item) return;
     addItemMesh(item);
+    roomChanged();
     // Dopo uno spostamento si torna a mani libere; dal catalogo si può
     // continuare a posare lo stesso mobile.
     if (tool.movingFrom) setTool({ kind: 'idle' });
@@ -374,6 +394,7 @@ export function createPlacement(opts: {
       const { id: _old, ...spec } = tool.movingFrom;
       const item = grid.place(spec);
       if (item) addItemMesh(item);
+      roomChanged();
     }
     if (tool.kind !== 'idle') setTool({ kind: 'idle' });
   }
@@ -391,6 +412,7 @@ export function createPlacement(opts: {
     if (!grid.remove(id)) return;
     if (hoveredItemId === id) hoveredItemId = null;
     removeItemMesh(id, true);
+    roomChanged();
     refresh();
   }
 
@@ -403,12 +425,56 @@ export function createPlacement(opts: {
     setHovered(null);
     removeItemMesh(id, false);
     addItemMesh(item, 'bump');
+    roomChanged();
     refresh();
   }
 
   function paintSurface(surface: Surface, color: PaletteId): void {
+    if (grid.surfaceColor(surface) === color) return;
     grid.setSurfaceColor(surface, color);
     room.setColor(surface, color);
+    roomChanged();
+  }
+
+  function applyDoc(doc: RoomDoc): void {
+    // Un mobile che stavi spostando non rientra: la stanza viene comunque sostituita.
+    const wasMoving = tool.kind === 'holding' && tool.movingFrom !== null;
+    if (wasMoving) tool = { kind: 'idle' };
+    setHovered(null);
+    setHoveredSurface(null);
+
+    // I mobili di adesso, riconosciuti da tipo + posizione + rotazione.
+    const before = new Map<string, PlacedItem>();
+    for (const item of grid.allItems()) before.set(itemKey(item), item);
+
+    for (const item of grid.loadDoc(doc)) {
+      const key = itemKey(item);
+      const old = before.get(key);
+      const mesh = old ? meshes.get(old.id) : undefined;
+      if (!old || !mesh) {
+        addItemMesh(item, 'pop');
+        continue;
+      }
+      before.delete(key);
+      meshes.delete(old.id);
+      if (old.color === item.color) {
+        // Stesso mobile, stesso posto: si tiene il modello che c'è già.
+        mesh.userData.itemId = item.id;
+        meshes.set(item.id, mesh);
+      } else {
+        itemsGroup.remove(mesh);
+        disposeObject(mesh);
+        addItemMesh(item, 'bump');
+      }
+    }
+    for (const old of before.values()) removeItemMesh(old.id, true);
+
+    for (const surface of ['floor', 'wallLeft', 'wallRight'] as const) {
+      room.setColor(surface, grid.surfaceColor(surface));
+    }
+
+    if (wasMoving) setTool({ kind: 'idle' });
+    else refresh();
   }
 
   function rotate(): void {
@@ -451,6 +517,7 @@ export function createPlacement(opts: {
   });
 
   window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return; // es. Ctrl+Z è dell'annulla
     if (event.repeat && event.key !== 'r' && event.key !== 'R') return;
     switch (event.key) {
       case 'r':
@@ -537,7 +604,24 @@ export function createPlacement(opts: {
       listeners.push(listener);
       listener(currentState());
     },
+
+    onRoomChange(listener) {
+      roomListeners.push(listener);
+    },
+
+    applyDoc,
+
+    putBackMoving() {
+      if (tool.kind !== 'holding' || !tool.movingFrom) return false;
+      cancel();
+      return true;
+    },
   };
+}
+
+/** "Carta d'identità" di un mobile posato, senza il colore (vedi applyDoc). */
+function itemKey(item: PlacedItem): string {
+  return `${item.catalogId}@${item.origin.x},${item.origin.z}r${item.rotation}`;
 }
 
 const cursorCache = new Map<PaletteId, string>();

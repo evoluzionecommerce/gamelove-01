@@ -1,8 +1,10 @@
 // Lo stato della griglia: quali celle sono occupate e da cosa.
 // Qui ci sono SOLO dati, niente Three.js: la grafica legge questo stato
 // ma non lo decide.
+import { findEntry } from './catalog';
 import { DEFAULT_ROOM_COLORS, GRID_SIZE } from './constants';
 import type { PaletteId } from './palette';
+import { ROOM_DOC_VERSION, type RoomDoc } from './roomDoc';
 
 export interface Cell {
   x: number;
@@ -128,5 +130,45 @@ export class Grid {
 
   allItems(): PlacedItem[] {
     return [...this.items.values()];
+  }
+
+  // ---------- Documento stanza (salvataggio e annulla/ripeti) ----------
+
+  /**
+   * Scrive la stanza come documento. I mobili sono in ordine di posizione
+   * (non di posa), così la stessa stanza dà sempre lo stesso testo.
+   */
+  toDoc(): RoomDoc {
+    const items = this.allItems()
+      .map((it) => ({ catalogId: it.catalogId, x: it.origin.x, z: it.origin.z, rotation: it.rotation, color: it.color }))
+      .sort((a, b) => a.z - b.z || a.x - b.x);
+    return { version: ROOM_DOC_VERSION, gridSize: this.size, colors: { ...this.roomColors }, items };
+  }
+
+  /**
+   * Sostituisce tutta la stanza con quella del documento. I mobili che non
+   * entrano (fuori dalla stanza o sovrapposti) vengono saltati.
+   * Restituisce i mobili posati.
+   */
+  loadDoc(doc: RoomDoc): PlacedItem[] {
+    this.occupancy.clear();
+    this.items.clear();
+    this.roomColors = { ...doc.colors };
+    const placed: PlacedItem[] = [];
+    for (const it of doc.items) {
+      const entry = findEntry(it.catalogId);
+      if (!entry) continue;
+      const origin = { x: it.x, z: it.z };
+      const { w, d } = footprintSize(entry.width, entry.depth, it.rotation);
+      const item = this.place({
+        catalogId: it.catalogId,
+        origin,
+        rotation: it.rotation,
+        cells: footprintCells(origin, w, d),
+        color: it.color,
+      });
+      if (item) placed.push(item);
+    }
+    return placed;
   }
 }

@@ -227,3 +227,154 @@ body {
   vertical-align: -1px;
   box-shadow: 0 0 0 1.5px #fffaf2, 0 0 0 2.5px #c4ae96;
 }
+
+/* ---------- Barra della memoria (in alto a destra) ---------- */
+.memory {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  background: rgba(255, 251, 245, 0.88);
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(120, 90, 60, 0.12);
+}
+
+.mem-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6b5a4b;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.mem-btn:hover:not(:disabled) {
+  background: #fff1cf;
+}
+
+.mem-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.mem-sep {
+  width: 2px;
+  height: 20px;
+  margin: 0 2px;
+  border-radius: 1px;
+  background: #eadccb;
+}
+
+/* Scritta "Salvato": compare e sparisce piano sotto la barra */
+.saved {
+  position: fixed;
+  top: 64px;
+  right: 22px;
+  font-size: 12px;
+  color: #a08c78;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  pointer-events: none;
+}
+
+.saved::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #adcb9c;
+  vertical-align: 1px;
+}
+
+.saved.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ---------- Finestrella di conferma ---------- */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(90, 74, 61, 0.18);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.dialog-backdrop.show {
+  opacity: 1;
+}
+
+.dialog {
+  max-width: 320px;
+  padding: 20px 22px 18px;
+  background: #fffbf5;
+  border-radius: 20px;
+  box-shadow: 0 16px 40px rgba(120, 90, 60, 0.22);
+  transform: scale(0.96);
+  transition: transform 0.16s ease;
+}
+
+.dialog-backdrop.show .dialog {
+  transform: scale(1);
+}
+
+.dialog-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #5a4a3d;
+  margin-bottom: 6px;
+}
+
+.dialog-text {
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog-buttons button {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dialog-no {
+  background: #f3e6d6;
+  color: #6b5a4b;
+}
+
+.dialog-yes {
+  background: #f2c879;
+  color: #5a4a3d;
+}
+
+.dialog-buttons button:focus-visible {
+  outline: 2px solid #6b5a4b;
+  outline-offset: 2px;
+}

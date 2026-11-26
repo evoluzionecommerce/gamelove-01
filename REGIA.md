@@ -70,7 +70,7 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 | # | Scelta | Opzioni | Consiglio PM | Stato |
 |---|--------|---------|--------------|-------|
 | F1 | Controlli | Mouse / Mouse + tastiera / Touch | Mouse + scorciatoie (R ruota, Canc elimina, Ctrl+Z annulla) | PROPOSTA |
-| F2 | Salvataggio | Nessuno / Automatico nel browser / Più slot | Automatico nel browser | PROPOSTA |
+| F2 | Salvataggio | Nessuno / Automatico nel browser / Più slot | Automatico nel browser (una stanza, si salva da sola a ogni modifica) | DECISA |
 | F3 | Condivisione | Nessuna / Screenshot / Link alla stanza | Screenshot della stanza (fase finale) | PROPOSTA |
 | F4 | Pubblicazione | Solo locale / itch.io / Sito proprio | Decidiamo a fine progetto | APERTA |
 
@@ -132,4 +132,12 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - Pavimento: i bordi della lastra e le linee della griglia seguono il colore scelto, un po' più scuri. Pareti: mostrate un po' schiarite perché stanno in ombra (altrimenti sembrerebbero grigie).
   - Stato: in `src/grid.ts` ogni mobile posato ricorda il suo colore come nome della tavolozza; lì ci sono anche i colori di pavimento, parete sinistra e parete destra. Tutto pronto per il salvataggio della Fase 4.
   - Colori "tecnici" rimasti in `constants.ts`: sfondo, luci, evidenziazione delle celle. Non sono colori di oggetti, il giocatore non li cambia.
-- PROSSIMO PASSO: Fase 4 in una nuova chat — memoria: salvataggio automatico nel browser, annulla/ripeti.
+- 2026-11-26 — **Fase 4 COMPLETATA.** Il gioco ricorda la stanza e si possono annullare gli errori.
+  - **Salvataggio automatico** nel browser: a ogni modifica, dopo una breve pausa (0,4 secondi, così tante modifiche di fila diventano un solo salvataggio), e subito se chiudi o ricarichi la pagina. Ricaricando, la stanza torna com'era (i mobili ricompaiono col pop). Una scritta discreta "Salvato" compare per un attimo in alto a destra.
+  - Se il salvataggio manca, è rovinato o è di una versione sconosciuta, il gioco parte con la stanza vuota senza errori; il testo illeggibile non viene buttato, si sposta da parte (chiave `gamelove-01:stanza-illeggibile`).
+  - **Annulla / Ripeti**: Cmd+Z / Cmd+Shift+Z su Mac (Ctrl su Windows; anche Ctrl+Y ripete), più i pulsanti nella barretta in alto a destra (grigi quando non c'è niente da annullare o ripetere). Coprono posa, spostamento (anche con rotazione), eliminazione e tutti i cambi di colore. Fino a 100 passi indietro. A metà di uno spostamento, annulla rimette il mobile dov'era. La cronologia vale per la sessione: ricaricando la pagina si riparte da zero (la stanza invece resta).
+  - **Nuova stanza**: pulsante in alto a destra, con una finestrella di conferma gentile (Invio = sì, Esc = no). Svuota la stanza e rimette i colori di partenza; si può annullare. Se la stanza è già vuota non chiede nulla.
+  - Codice nuovo: `src/roomDoc.ts` (il "documento stanza": mobili con tipo, posizione, rotazione e colore, colori di pavimento e pareti, misura della griglia, numero di versione; e il controllo di un documento letto dal browser), `src/storage.ts` (lettura e scrittura nel browser, protette), `src/history.ts` (annulla/ripeti a istantanee). `grid.ts` sa scriversi e rileggersi come documento; `placement.ts` avvisa dopo ogni azione e sa sostituire la stanza con un documento (i mobili rimasti uguali non si muovono, i nuovi fanno pop, quelli spariti svaniscono). In `ui.ts` la barretta della memoria e la finestrella di conferma. `main.ts` collega il tutto.
+  - Per cambiare in futuro la forma del salvataggio: alzare `ROOM_DOC_VERSION` in `roomDoc.ts` e aggiungere in `parseRoomDoc` la conversione dalla versione 1.
+  - Non salvato apposta: lo strumento in mano e i colori "ricordati" dal catalogo (ripartono quelli di base).
+- PROSSIMO PASSO: Fase 5 in una nuova chat — grafica vera: modelli di mobili al posto delle forme semplici, luci morbide.

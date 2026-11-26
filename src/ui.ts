@@ -156,6 +156,7 @@ function helpText(state: PlacementState): string {
     row('Clic', 'su un mobile per spostarlo'),
     row('Clic destro', 'o Canc: elimina il mobile'),
     row('Colori', 'scegli un colore e dipingi mobili, pavimento e pareti'),
+    row(`${MOD}+Z`, 'annulla, con Shift ripeti'),
   ].join('');
 }
 
@@ -203,4 +204,121 @@ function createThumbnailer(): { render(entry: CatalogEntry, color: PaletteId): s
       return url;
     },
   };
+}
+
+// ---------- Barra della memoria (in alto a destra) ----------
+
+export interface MemoryBarActions {
+  undo(): void;
+  redo(): void;
+  newRoom(): void;
+}
+
+export interface MemoryBar {
+  /** Accende o spegne i pulsanti in base a cosa si può fare. */
+  update(canUndo: boolean, canRedo: boolean): void;
+  /** Mostra per un attimo la scritta "Salvato". */
+  flashSaved(): void;
+}
+
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+/** Il tasto delle scorciatoie: Cmd su Mac, Ctrl altrove. */
+export const MOD = IS_MAC ? 'Cmd' : 'Ctrl';
+
+const ICON_UNDO = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg>`;
+const ICON_REDO = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg>`;
+const ICON_NEW = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M13 11v6 M10 14h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1 0)"/></svg>`;
+
+export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
+  const bar = document.createElement('div');
+  bar.className = 'memory';
+
+  const makeButton = (icon: string, label: string, title: string, onClick: () => void) => {
+    const btn = document.createElement('button');
+    btn.className = 'mem-btn';
+    btn.title = title;
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = `${icon}<span>${label}</span>`;
+    btn.addEventListener('click', onClick);
+    bar.appendChild(btn);
+    return btn;
+  };
+
+  const undoBtn = makeButton(ICON_UNDO, 'Annulla', `Annulla (${MOD}+Z)`, actions.undo);
+  const redoBtn = makeButton(ICON_REDO, 'Ripeti', `Ripeti (${MOD}+Shift+Z)`, actions.redo);
+  const sep = document.createElement('span');
+  sep.className = 'mem-sep';
+  bar.appendChild(sep);
+  makeButton(ICON_NEW, 'Nuova stanza', 'Ricomincia con una stanza vuota', actions.newRoom);
+
+  const saved = document.createElement('div');
+  saved.className = 'saved';
+  saved.textContent = 'Salvato';
+
+  document.body.append(bar, saved);
+
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    update(canUndo, canRedo) {
+      undoBtn.disabled = !canUndo;
+      redoBtn.disabled = !canRedo;
+    },
+    flashSaved() {
+      saved.classList.add('show');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => saved.classList.remove('show'), 1200);
+    },
+  };
+}
+
+/**
+ * Finestrella di conferma gentile. Restituisce una promessa: true = sì.
+ * Mentre è aperta, la tastiera parla solo con lei (Invio = sì, Esc = no).
+ */
+export function confirmDialog(opts: { title: string; text: string; yes: string; no: string }): Promise<boolean> {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'dialog-backdrop';
+    backdrop.innerHTML = `
+      <div class="dialog" role="dialog" aria-modal="true">
+        <div class="dialog-title"></div>
+        <div class="dialog-text"></div>
+        <div class="dialog-buttons">
+          <button class="dialog-no"></button>
+          <button class="dialog-yes"></button>
+        </div>
+      </div>`;
+    backdrop.querySelector('.dialog-title')!.textContent = opts.title;
+    backdrop.querySelector('.dialog-text')!.textContent = opts.text;
+    const yesBtn = backdrop.querySelector<HTMLButtonElement>('.dialog-yes')!;
+    const noBtn = backdrop.querySelector<HTMLButtonElement>('.dialog-no')!;
+    yesBtn.textContent = opts.yes;
+    noBtn.textContent = opts.no;
+
+    const close = (answer: boolean) => {
+      window.removeEventListener('keydown', onKey, true);
+      backdrop.classList.remove('show');
+      setTimeout(() => backdrop.remove(), 160);
+      resolve(answer);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      event.stopImmediatePropagation();
+      if (event.key === 'Escape') close(false);
+      else if (event.key === 'Enter') {
+        event.preventDefault();
+        close(true);
+      }
+    };
+
+    yesBtn.addEventListener('click', () => close(true));
+    noBtn.addEventListener('click', () => close(false));
+    backdrop.addEventListener('pointerdown', (event) => {
+      if (event.target === backdrop) close(false);
+    });
+    window.addEventListener('keydown', onKey, true);
+
+    document.body.appendChild(backdrop);
+    requestAnimationFrame(() => backdrop.classList.add('show'));
+    yesBtn.focus();
+  });
 }
