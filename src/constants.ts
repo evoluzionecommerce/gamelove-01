@@ -33,7 +33,9 @@ export const COLORS = {
   background: 0xf6efe6,
   skyLight: 0xfff6ec,
   groundLight: 0xd8c8b4,
-  sunLight: 0xffffff,
+  /** Sole caldo (luce del pomeriggio) e luce di riempimento appena fredda. */
+  sunLight: 0xffeedd,
+  fillLight: 0xe6ecff,
   /** Evidenziazione delle celle sotto il mobile in mano: libera / occupata. */
   highlightFree: 0xfff3a8,
   highlightBusy: 0xf08a8a,

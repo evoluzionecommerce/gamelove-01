@@ -62,7 +62,7 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 | # | Scelta | Opzioni | Consiglio PM | Stato |
 |---|--------|---------|--------------|-------|
 | E1 | Stile grafico | Low-poly colorato / Pixel art / Minimal pastello / Realistico | Low-poly pastello: bello, coerente, facile da ottenere | DECISA |
-| E2 | Da dove arrivano i modelli | Pacchetti gratuiti con licenza libera / Generati con AI / Fatti a mano da codice | Pacchetti liberi (licenza CC0) + forme semplici da codice per prototipare | PROPOSTA |
+| E2 | Da dove arrivano i modelli | Pacchetti gratuiti con licenza libera / Generati con AI / Fatti a mano da codice | Mobili costruiti interamente da codice (forme low-poly rifinite), niente modelli esterni; un pacchetto CC0 resta un'opzione futura | DECISA |
 | E3 | Audio | Nessuno / Effetti / Effetti + musica | Effetti piccoli ("pop" quando posi) + musica soft | PROPOSTA |
 
 ### F. Comodità e uscita
@@ -140,4 +140,13 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - Codice nuovo: `src/roomDoc.ts` (il "documento stanza": mobili con tipo, posizione, rotazione e colore, colori di pavimento e pareti, misura della griglia, numero di versione; e il controllo di un documento letto dal browser), `src/storage.ts` (lettura e scrittura nel browser, protette), `src/history.ts` (annulla/ripeti a istantanee). `grid.ts` sa scriversi e rileggersi come documento; `placement.ts` avvisa dopo ogni azione e sa sostituire la stanza con un documento (i mobili rimasti uguali non si muovono, i nuovi fanno pop, quelli spariti svaniscono). In `ui.ts` la barretta della memoria e la finestrella di conferma. `main.ts` collega il tutto.
   - Per cambiare in futuro la forma del salvataggio: alzare `ROOM_DOC_VERSION` in `roomDoc.ts` e aggiungere in `parseRoomDoc` la conversione dalla versione 1.
   - Non salvato apposta: lo strumento in mano e i colori "ricordati" dal catalogo (ripartono quelli di base).
-- PROSSIMO PASSO: Fase 5 in una nuova chat — grafica vera: modelli di mobili al posto delle forme semplici, luci morbide.
+- 2026-11-26 — **Fase 5 COMPLETATA.** Grafica più curata, sempre tutta fatta da codice (scelta E2 decisa).
+  - **Mobili rifiniti**: spigoli smussati ovunque (`RoundedBoxGeometry`, che fa già parte di Three.js) e più dettagli. Letto con gambe, testiera imbottita e pomelli, cuscini inclinati, piumone con risvolto e copertina ai piedi. Divano con braccioli tondi, cuscini di seduta e di schienale e un cuscinetto decorativo. Tavolo con fascia sotto il piano e un vasetto al centro. Sedia con cuscinetto, schienale a tre listelli e traverso. Pianta con vaso a fascia e bordo e 11 foglie a spirale. Libreria con cappello sporgente, zoccolo, libri colorati, un libro inclinato, una pila sdraiata e una piantina in cima.
+  - **Velo d'ombra** sotto ogni mobile: una macchia sfumata sul pavimento (disegnata da codice) che lo fa sembrare appoggiato. È una "occlusione ambientale" finta: non costa quasi niente. Il mouse la ignora; il mobile in mano non ce l'ha.
+  - **Regola dei colori** unica in `palette.ts`: `tonesOf(colore)` dà 5 tonalità (pale, light, main, dark, deep). Il colore scelto va sulla parte principale, i dettagli usano le tonalità derivate, i materiali (legno, materasso, terra, vaso) usano i neutri fissi `NEUTRALS`. I libri e le foglioline decorative usano colori fissi della tavolozza. Ricolorare resta istantaneo (il modello si ricostruisce).
+  - **Luci**: sole caldo del pomeriggio spostato un po' di lato, così le ombre (morbide, bordi sfumati) si vedono accanto ai mobili e non solo dietro; luce di riempimento leggera da sinistra; la "scatola" delle ombre abbraccia solo la stanza (ombre più nitide).
+  - **Stanza**: battiscopa e bordo superiore sulle due pareti (si vede lo spessore del muro), dello stesso colore della parete molto schiarito; col pennello dipingono la loro parete. Le pareti hanno un filo di "luce propria" del loro colore, così anche quella in ombra resta colorata e non grigia.
+  - **Animazioni**: il mobile in mano scivola da una cella all'altra e ruota con un giro morbido (sempre dalla parte più breve), con un piccolo saltello a ogni scatto. Restano il pop della posa, il saltello del cambio colore e lo svanire dell'eliminazione.
+  - Salvataggio, annulla/ripeti e catalogo invariati: il formato del salvataggio non è cambiato (resta versione 1).
+  - Non fatto apposta: contorno dei mobili e occlusione ambientale "vera" (sarebbero effetti di post-produzione, più pesanti); il velo d'ombra dà già buona parte dell'effetto.
+- PROSSIMO PASSO: Fase 6 in una nuova chat — rifinitura: suoni, menu, schermata iniziale (e lo zoom della camera con finestre strette, vedi note Fase 1-2).

@@ -1,208 +1,291 @@
-// Le forme dei mobili, costruite da codice con box e cilindri (stile low-poly).
+// Le forme dei mobili, costruite interamente da codice (stile low-poly "cozy").
 // Ogni forma si adatta alla misura (width x depth celle) ed è centrata
 // nell'origine con la base a y = 0. Il "davanti" del mobile guarda verso +z.
-// I modelli veri arriveranno in Fase 5: basterà cambiare questo file.
+//
+// Mattoncini usati:
+// - `rbox`: un box con gli spigoli smussati (bordi arrotondati, poche facce);
+// - `cylinder`: cilindro o tronco di cono (gambe, vasi);
+// - `leaf`: una foglia appiattita, già inclinata verso l'esterno.
+// I colori seguono la regola unica scritta in palette.ts (tonesOf / NEUTRALS).
 import * as THREE from 'three';
-import { darker, lighter, paletteHex, type PaletteId } from './palette';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { NEUTRALS, darker, lighter, paletteHex, tonesOf, type PaletteId, type Tones } from './palette';
 
 export type ModelKind = 'bed' | 'sofa' | 'table' | 'chair' | 'plant' | 'bookshelf';
-
-// Regola dei colori (tutti dalla tavolozza unica, vedi palette.ts):
-// - il COLORE PRINCIPALE è quello scelto dal giocatore (coperta del letto,
-//   divano, piano del tavolo, seduta, foglie, libreria);
-// - i DETTAGLI dello stesso pezzo (pieghe, cuscini, braccioli) sono il colore
-//   principale schiarito o scurito;
-// - le parti "di materiale" restano in un neutro fisso della tavolozza:
-//   legno = nocciola, tessuti chiari = crema, terra = cacao, vaso = pesca.
-const WOOD = paletteHex('nocciola');
-const WOOD_DARK = darker(WOOD, 0.2);
-const CREAM = paletteHex('crema');
-const PILLOW = lighter(CREAM, 0.6);
-const POT = paletteHex('pesca');
-const SOIL = paletteHex('cacao');
-const BOOKS: readonly PaletteId[] = ['pesca', 'menta', 'limone', 'cielo', 'rosa', 'lilla', 'crema', 'salvia'];
 
 /** Margine tra il mobile e il bordo delle sue celle, per lasciare respiro. */
 const MARGIN = 0.07;
 
-function material(color: number): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, flatShading: true });
-}
+/** Colori dei libri: decorazioni fisse, sempre dalla tavolozza. */
+const BOOKS: readonly PaletteId[] = ['pesca', 'menta', 'limone', 'cielo', 'rosa', 'lilla', 'crema', 'salvia', 'ardesia'];
 
-function finish(mesh: THREE.Mesh): THREE.Mesh {
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
+/** Nome del "velo d'ombra" sotto ogni mobile (il fantasma lo nasconde). */
+export const CONTACT_SHADOW = 'contact-shadow';
 
-/** Un box con la base a quota `y` (non il centro): più comodo per impilare i pezzi. */
-function box(w: number, h: number, d: number, color: number, x: number, y: number, z: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material(color));
-  mesh.position.set(x, y + h / 2, z);
-  return finish(mesh);
-}
+/**
+ * Costruisce i pezzi di un mobile. Tiene un materiale per colore, condiviso
+ * dai pezzi dello stesso mobile (meno lavoro per la scheda video). Ogni
+ * mobile ha comunque i suoi materiali, così l'evidenziazione di uno non
+ * tocca gli altri.
+ */
+class Kit {
+  readonly parts: THREE.Object3D[] = [];
+  private materials = new Map<number, THREE.MeshStandardMaterial>();
 
-/** Un cilindro (o tronco di cono) con la base a quota `y`. */
-function cylinder(
-  rTop: number,
-  rBottom: number,
-  h: number,
-  color: number,
-  x: number,
-  y: number,
-  z: number,
-  segments = 8,
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, h, segments), material(color));
-  mesh.position.set(x, y + h / 2, z);
-  return finish(mesh);
-}
+  material(color: number): THREE.MeshStandardMaterial {
+    let m = this.materials.get(color);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, flatShading: true });
+      this.materials.set(color, m);
+    }
+    return m;
+  }
 
-function blob(radius: number, color: number, x: number, y: number, z: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 0), material(color));
-  mesh.position.set(x, y, z);
-  mesh.rotation.set(x * 3, y * 2, z * 5); // un po' di varietà tra i ciuffi
-  return finish(mesh);
+  add(geometry: THREE.BufferGeometry, color: number, x: number, y: number, z: number): THREE.Mesh {
+    const mesh = new THREE.Mesh(geometry, this.material(color));
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.parts.push(mesh);
+    return mesh;
+  }
+
+  /** Box smussato con la base a quota `y`. `r` = raggio degli spigoli. */
+  rbox(w: number, h: number, d: number, color: number, x: number, y: number, z: number, r = 0.03): THREE.Mesh {
+    const radius = Math.min(r, Math.min(w, h, d) / 2 - 0.001);
+    const geo = radius > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, radius) : new THREE.BoxGeometry(w, h, d);
+    return this.add(geo, color, x, y + h / 2, z);
+  }
+
+  /** Cilindro (o tronco di cono) con la base a quota `y`. */
+  cylinder(rTop: number, rBottom: number, h: number, color: number, x: number, y: number, z: number, segments = 10): THREE.Mesh {
+    return this.add(new THREE.CylinderGeometry(rTop, rBottom, h, segments), color, x, y + h / 2, z);
+  }
+
+  /**
+   * Foglia: un ovale appiattito lungo `length`, che parte dal punto (x, y, z),
+   * si piega verso l'esterno di `tilt` radianti e guarda nella direzione `turn`.
+   */
+  leaf(length: number, width: number, color: number, x: number, y: number, z: number, tilt: number, turn: number): THREE.Mesh {
+    const geo = new THREE.SphereGeometry(1, 6, 4);
+    geo.scale(width / 2, length / 2, width / 5);
+    geo.translate(0, length / 2, 0); // la base della foglia sull'origine
+    geo.rotateX(tilt);
+    geo.rotateY(turn);
+    return this.add(geo, color, x, y, z);
+  }
 }
 
 /** Costruisce il modello di un mobile. Restituisce un gruppo nuovo (materiali propri). */
 export function buildModel(kind: ModelKind, width: number, depth: number, color: PaletteId): THREE.Group {
   const W = width - MARGIN * 2;
   const D = depth - MARGIN * 2;
+  const kit = new Kit();
+  BUILDERS[kind](kit, W, D, tonesOf(color));
   const group = new THREE.Group();
-  const parts = BUILDERS[kind](W, D, paletteHex(color));
-  group.add(...parts);
+  group.add(...kit.parts, contactShadow(width, depth));
   return group;
 }
 
-type Builder = (W: number, D: number, color: number) => THREE.Mesh[];
+type Builder = (kit: Kit, W: number, D: number, c: Tones) => void;
+
+/** Quattro gambe agli angoli di un rettangolo w x d. */
+function legs(kit: Kit, w: number, d: number, inset: number, h: number, rTop: number, rBottom: number, color: number): void {
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      kit.cylinder(rTop, rBottom, h, color, sx * (w / 2 - inset), 0, sz * (d / 2 - inset), 8);
+    }
+  }
+}
 
 const BUILDERS: Record<ModelKind, Builder> = {
-  bed(W, D, color) {
-    const parts: THREE.Mesh[] = [];
+  bed(kit, W, D, c) {
+    const { wood, woodDark, fabric, fabricSoft } = NEUTRALS;
     const back = -D / 2;
-    parts.push(box(W, 0.3, D, WOOD, 0, 0, 0)); // struttura
-    parts.push(box(W, 1.0, 0.12, WOOD_DARK, 0, 0, back + 0.06)); // testiera
-    parts.push(box(W, 0.48, 0.1, WOOD_DARK, 0, 0, D / 2 - 0.05)); // pediera
-    parts.push(box(W - 0.12, 0.22, D - 0.3, CREAM, 0, 0.3, 0.03)); // materasso
-    // Due cuscini vicino alla testiera.
-    const pillowW = W / 2 - 0.16;
+    legs(kit, W, D, 0.1, 0.1, 0.05, 0.04, woodDark);
+    kit.rbox(W, 0.2, D, wood, 0, 0.1, 0, 0.04); // struttura
+    // Testiera imbottita: telaio di legno con un pannello morbido del colore scelto.
+    kit.rbox(W, 1.08, 0.14, wood, 0, 0, back + 0.07, 0.06);
+    kit.rbox(W - 0.22, 0.56, 0.08, c.dark, 0, 0.42, back + 0.16, 0.04);
+    for (const sx of [-1, 1]) kit.cylinder(0.05, 0.05, 0.08, woodDark, sx * (W / 2 - 0.07), 1.08, back + 0.07, 8); // pomelli
+    kit.rbox(W, 0.52, 0.1, wood, 0, 0, D / 2 - 0.05, 0.05); // pediera
+    kit.rbox(W - 0.1, 0.24, D - 0.28, fabric, 0, 0.28, 0.02, 0.08); // materasso
+    // Due cuscini paffuti, un po' inclinati contro la testiera.
+    const pillowW = W / 2 - 0.14;
     for (const side of [-1, 1]) {
-      parts.push(box(pillowW, 0.12, 0.42, PILLOW, side * (W / 4), 0.52, back + 0.42));
+      const p = kit.rbox(pillowW, 0.14, 0.4, fabricSoft, side * (W / 4 - 0.01), 0.5, back + 0.44, 0.065);
+      p.rotation.x = -0.25;
+      p.rotation.z = side * 0.03;
     }
-    // Coperta colorata sui due terzi verso i piedi, con una piega più chiara.
-    const blanketD = (D - 0.3) * 0.62;
+    // Piumone: copre i due terzi verso i piedi e scende un po' sui fianchi.
+    const blanketD = (D - 0.28) * 0.64;
     const blanketZ = D / 2 - 0.12 - blanketD / 2;
-    parts.push(box(W - 0.06, 0.07, blanketD, color, 0, 0.5, blanketZ));
-    parts.push(box(W - 0.04, 0.08, 0.16, lighter(color, 0.45), 0, 0.5, blanketZ - blanketD / 2 + 0.08));
-    return parts;
+    kit.rbox(W - 0.04, 0.2, blanketD, c.main, 0, 0.36, blanketZ, 0.06);
+    kit.rbox(W - 0.02, 0.1, 0.22, c.light, 0, 0.5, blanketZ - blanketD / 2 + 0.11, 0.05); // risvolto
+    // Una copertina piegata ai piedi.
+    kit.rbox(W - 0.02, 0.06, 0.32, c.pale, 0, 0.56, D / 2 - 0.42, 0.03);
   },
 
-  sofa(W, D, color) {
-    const parts: THREE.Mesh[] = [];
-    const legY = 0.08;
-    // Piedini agli angoli.
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        parts.push(cylinder(0.04, 0.03, legY, WOOD_DARK, sx * (W / 2 - 0.1), 0, sz * (D / 2 - 0.12), 6));
-      }
-    }
-    parts.push(box(W, 0.3, D - 0.06, color, 0, legY, 0)); // base
-    parts.push(box(W, 0.62, 0.24, color, 0, legY, -D / 2 + 0.12)); // schienale
-    const armW = 0.2;
+  sofa(kit, W, D, c) {
+    const legH = 0.1;
+    legs(kit, W, D, 0.12, legH, 0.035, 0.025, NEUTRALS.woodDark);
+    kit.rbox(W, 0.28, D - 0.04, c.main, 0, legH, 0, 0.07); // base
+    kit.rbox(W, 0.66, 0.26, c.main, 0, legH, -D / 2 + 0.14, 0.1); // schienale
+    const armW = 0.22;
     for (const side of [-1, 1]) {
-      parts.push(box(armW, 0.48, D - 0.06, darker(color, 0.12), side * (W / 2 - armW / 2), legY, 0)); // braccioli
+      kit.rbox(armW, 0.52, D, c.dark, side * (W / 2 - armW / 2), legH, 0, 0.1); // braccioli
     }
-    // Un cuscino per ogni posto (circa uno per cella).
+    // Un cuscino di seduta e uno di schienale per ogni posto (circa uno per cella).
     const seats = Math.max(1, Math.round(W));
-    const seatSpan = W - armW * 2;
-    const cushionW = seatSpan / seats - 0.05;
+    const seatSpan = W - armW * 2 - 0.02;
+    const cushionW = seatSpan / seats - 0.03;
     for (let i = 0; i < seats; i++) {
-      const x = -seatSpan / 2 + seatSpan / seats * (i + 0.5);
-      parts.push(box(cushionW, 0.12, D - 0.4, lighter(color, 0.3), x, legY + 0.3, 0.1));
-      parts.push(box(cushionW, 0.34, 0.12, lighter(color, 0.3), x, legY + 0.36, -D / 2 + 0.3));
+      const x = -seatSpan / 2 + (seatSpan / seats) * (i + 0.5);
+      kit.rbox(cushionW, 0.14, D - 0.34, c.light, x, legH + 0.26, 0.1, 0.06);
+      const bc = kit.rbox(cushionW, 0.4, 0.16, c.light, x, legH + 0.34, -D / 2 + 0.33, 0.07);
+      bc.rotation.x = -0.12;
     }
-    return parts;
+    // Un cuscinetto decorativo, appoggiato storto in un angolo.
+    const pillow = kit.rbox(0.3, 0.3, 0.1, c.pale, -W / 2 + armW + 0.24, legH + 0.42, -D / 2 + 0.46, 0.05);
+    pillow.rotation.set(-0.3, 0.35, 0.12);
   },
 
-  table(W, D, color) {
-    const parts: THREE.Mesh[] = [];
-    const legH = 0.66;
-    parts.push(box(W, 0.08, D, color, 0, legH, 0)); // piano
-    parts.push(box(W - 0.2, 0.08, D - 0.2, darker(color, 0.1), 0, legH - 0.08, 0)); // fascia sotto il piano
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        parts.push(cylinder(0.05, 0.04, legH, WOOD_DARK, sx * (W / 2 - 0.14), 0, sz * (D / 2 - 0.14), 6));
-      }
-    }
-    return parts;
+  table(kit, W, D, c) {
+    const legH = 0.64;
+    kit.rbox(W, 0.09, D, c.main, 0, legH, 0, 0.04); // piano
+    kit.rbox(W - 0.24, 0.1, D - 0.24, c.dark, 0, legH - 0.1, 0, 0.02); // fascia sotto il piano
+    legs(kit, W, D, 0.17, legH, 0.055, 0.035, NEUTRALS.woodDark);
+    // Centrotavola: un vasetto con un rametto.
+    const top = legH + 0.09;
+    kit.cylinder(0.08, 0.06, 0.16, NEUTRALS.fabric, 0, top, 0, 8);
+    kit.leaf(0.24, 0.1, paletteHex('salvia'), 0, top + 0.12, 0, 0.4, 0.3);
+    kit.leaf(0.22, 0.09, paletteHex('salvia'), 0, top + 0.12, 0, 0.5, 2.6);
+    kit.leaf(0.2, 0.08, paletteHex('salvia'), 0, top + 0.12, 0, 0.45, 4.4);
   },
 
-  chair(W, D, color) {
-    const parts: THREE.Mesh[] = [];
-    const seatW = Math.min(W, 0.66);
-    const seatD = Math.min(D, 0.62);
+  chair(kit, W, D, c) {
+    const { woodDark } = NEUTRALS;
+    const seatW = Math.min(W, 0.64);
+    const seatD = Math.min(D, 0.6);
     const seatY = 0.42;
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        parts.push(cylinder(0.035, 0.03, seatY, WOOD_DARK, sx * (seatW / 2 - 0.07), 0, sz * (seatD / 2 - 0.07), 6));
-      }
+    legs(kit, seatW, seatD, 0.07, seatY, 0.035, 0.028, woodDark);
+    kit.rbox(seatW, 0.07, seatD, c.main, 0, seatY, 0, 0.03); // seduta
+    kit.rbox(seatW - 0.1, 0.05, seatD - 0.12, c.light, 0, seatY + 0.07, 0.03, 0.025); // cuscinetto
+    // Schienale: due montanti, tre listelli verticali e un traverso in alto.
+    const backZ = -seatD / 2 + 0.05;
+    const backH = 0.58;
+    for (const sx of [-1, 1]) kit.rbox(0.07, backH, 0.07, woodDark, sx * (seatW / 2 - 0.07), seatY + 0.07, backZ, 0.025);
+    const slatSpan = seatW - 0.28;
+    for (let i = 0; i < 3; i++) {
+      kit.rbox(0.06, backH - 0.16, 0.04, c.dark, -slatSpan / 2 + (slatSpan / 2) * i, seatY + 0.1, backZ, 0.015);
     }
-    parts.push(box(seatW, 0.08, seatD, color, 0, seatY, 0)); // seduta
-    // Schienale: due montanti e una tavola.
-    const backZ = -seatD / 2 + 0.04;
-    for (const sx of [-1, 1]) {
-      parts.push(box(0.07, 0.55, 0.07, WOOD_DARK, sx * (seatW / 2 - 0.07), seatY + 0.08, backZ));
-    }
-    parts.push(box(seatW, 0.26, 0.07, color, 0, seatY + 0.36, backZ));
-    return parts;
+    kit.rbox(seatW, 0.13, 0.08, c.main, 0, seatY + backH - 0.04, backZ, 0.035); // traverso
   },
 
-  plant(_W, _D, color) {
-    const parts: THREE.Mesh[] = [];
-    parts.push(cylinder(0.24, 0.17, 0.36, POT, 0, 0, 0)); // vaso
-    parts.push(cylinder(0.27, 0.27, 0.07, lighter(POT, 0.25), 0, 0.33, 0)); // bordo
-    parts.push(cylinder(0.22, 0.22, 0.02, SOIL, 0, 0.39, 0)); // terra
-    parts.push(cylinder(0.035, 0.04, 0.35, darker(color, 0.4), 0, 0.4, 0, 5)); // gambo
-    parts.push(blob(0.3, color, 0, 0.82, 0));
-    parts.push(blob(0.22, lighter(color, 0.2), 0.13, 1.05, 0.06));
-    parts.push(blob(0.2, darker(color, 0.15), -0.12, 1.12, -0.06));
-    parts.push(blob(0.15, lighter(color, 0.3), 0.02, 1.3, 0.02));
-    return parts;
+  plant(kit, _W, _D, c) {
+    const { pot, soil } = NEUTRALS;
+    kit.cylinder(0.23, 0.17, 0.36, pot, 0, 0, 0, 12); // vaso
+    kit.cylinder(0.235, 0.22, 0.05, darker(pot, 0.15), 0, 0.18, 0, 12); // fascia decorativa
+    kit.cylinder(0.27, 0.26, 0.07, lighter(pot, 0.25), 0, 0.33, 0, 12); // bordo
+    kit.cylinder(0.22, 0.22, 0.02, soil, 0, 0.385, 0, 12); // terra
+    // Foglie a spirale: le esterne basse e aperte, le interne alte e dritte.
+    const tones = [c.main, c.light, c.dark];
+    const count = 11;
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1); // 0 = esterna, 1 = interna
+      const turn = i * 2.4; // angolo "aureo": foglie ben distribuite
+      const length = 0.55 + 0.35 * t;
+      const tilt = 1.0 - 0.75 * t;
+      kit.leaf(length, 0.22 - 0.05 * t, tones[i % 3], 0, 0.38, 0, tilt, turn);
+    }
   },
 
-  bookshelf(W, D, color) {
-    const parts: THREE.Mesh[] = [];
+  bookshelf(kit, W, D, c) {
     const H = 1.8;
     const depth = Math.min(D, 0.55);
     const z = -D / 2 + depth / 2; // appoggiata sul lato posteriore della cella
-    const t = 0.06; // spessore delle tavole
-    parts.push(box(W, H, 0.04, darker(color, 0.12), 0, 0, z - depth / 2 + 0.02)); // fondo
-    for (const side of [-1, 1]) parts.push(box(t, H, depth, color, side * (W / 2 - t / 2), 0, z)); // fianchi
-    parts.push(box(W, t, depth, color, 0, H - t, z)); // cappello
-    parts.push(box(W, 0.1, depth, color, 0, 0, z)); // zoccolo
-    const shelves = [0.1, 0.66, 1.22];
-    for (const y of shelves.slice(1)) parts.push(box(W - t * 2, 0.05, depth - 0.04, color, 0, y, z));
+    const t = 0.07; // spessore delle tavole
+    kit.rbox(W - 0.04, H - 0.04, 0.04, c.deep, 0, 0.02, z - depth / 2 + 0.03, 0.01); // fondo
+    for (const side of [-1, 1]) kit.rbox(t, H, depth, c.main, side * (W / 2 - t / 2), 0, z, 0.025); // fianchi
+    kit.rbox(W + 0.04, t, depth + 0.04, c.main, 0, H - t, z + 0.01, 0.03); // cappello sporgente
+    kit.rbox(W, 0.12, depth, c.dark, 0, 0, z, 0.025); // zoccolo
+    const shelves = [0.12, 0.68, 1.24];
+    for (const y of shelves.slice(1)) kit.rbox(W - t * 2, 0.05, depth - 0.04, c.light, 0, y, z, 0.015);
 
-    // Libri: una fila per ripiano, altezze e colori "casuali" ma sempre uguali.
+    // Libri: altezze e colori "casuali" ma sempre uguali, qualcuno inclinato.
     let seed = 7;
     const rand = () => {
       seed = (seed * 9301 + 49297) % 233280;
       return seed / 233280;
     };
     const inner = W - t * 2 - 0.04;
-    for (const y of shelves) {
-      const baseY = y === 0.1 ? 0.1 : y + 0.05;
+    const bookD = depth - 0.14;
+    shelves.forEach((y, row) => {
+      const baseY = row === 0 ? y : y + 0.05;
       let x = -inner / 2;
-      const end = inner / 2 - (0.15 + rand() * 0.25); // lascia un po' di vuoto
+      const end = inner / 2 - (0.2 + rand() * 0.25); // lascia spazio in fondo
       while (x < end) {
         const bw = 0.06 + rand() * 0.06;
-        const bh = 0.32 + rand() * 0.14;
-        const c = paletteHex(BOOKS[Math.floor(rand() * BOOKS.length)]);
-        parts.push(box(bw, bh, depth - 0.12, c, x + bw / 2, baseY, z + 0.02));
-        x += bw + 0.01;
+        const bh = 0.3 + rand() * 0.16;
+        const col = paletteHex(BOOKS[Math.floor(rand() * BOOKS.length)]);
+        kit.rbox(bw, bh, bookD, col, x + bw / 2, baseY, z + 0.03, 0.012);
+        x += bw + 0.008;
       }
-    }
-    return parts;
+      // Nello spazio rimasto: un libro appoggiato storto, o una pila sdraiata.
+      if (row === 1) {
+        const lean = kit.rbox(0.08, 0.4, bookD, paletteHex('limone'), x + 0.12, baseY, z + 0.03, 0.012);
+        lean.rotation.z = -0.35;
+      } else {
+        for (let k = 0; k < 3; k++) {
+          const col = paletteHex(BOOKS[(row * 3 + k) % BOOKS.length]);
+          kit.rbox(0.26 - k * 0.03, 0.05, bookD - 0.04, col, (end + inner / 2) / 2 + 0.04, baseY + k * 0.05, z + 0.03, 0.01);
+        }
+      }
+    });
+    // Sul cappello: un vasetto con una piantina.
+    const topY = H;
+    kit.cylinder(0.08, 0.06, 0.14, NEUTRALS.pot, W / 2 - 0.22, topY, z, 8);
+    for (let i = 0; i < 4; i++) kit.leaf(0.2, 0.09, paletteHex('salvia'), W / 2 - 0.22, topY + 0.12, z, 0.6, i * 1.6);
   },
 };
+
+// ---------- Velo d'ombra sotto i mobili ----------
+// Una macchia scura sfumata appoggiata sul pavimento, sotto ogni mobile: fa
+// sembrare il mobile "appoggiato" (un'occlusione ambientale finta, costa niente).
+
+let shadowTexture: THREE.CanvasTexture | null = null;
+
+function getShadowTexture(): THREE.CanvasTexture {
+  if (shadowTexture) return shadowTexture;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  // Rettangolo arrotondato molto sfumato: scuro al centro, trasparente ai bordi.
+  ctx.filter = 'blur(14px)';
+  ctx.fillStyle = 'rgba(70, 50, 35, 1)';
+  const pad = 26;
+  ctx.beginPath();
+  ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 18);
+  ctx.fill();
+  shadowTexture = new THREE.CanvasTexture(canvas);
+  shadowTexture.colorSpace = THREE.SRGBColorSpace;
+  return shadowTexture;
+}
+
+function contactShadow(width: number, depth: number): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(width * 1.15, depth * 1.15);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    map: getShadowTexture(),
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = 0.006;
+  mesh.renderOrder = -1;
+  mesh.name = CONTACT_SHADOW;
+  mesh.raycast = () => {}; // il mouse lo ignora: conta solo il mobile vero
+  return mesh;
+}

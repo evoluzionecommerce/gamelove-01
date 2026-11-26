@@ -66,3 +66,46 @@ export function lighter(hex: number, amount: number): number {
 export function darker(hex: number, amount: number): number {
   return new THREE.Color(hex).lerp(SHADOW, amount).getHex();
 }
+
+// ---------- La regola dei colori dei mobili (unica, valida per tutti) ----------
+// 1. La parte PRINCIPALE di un mobile ha il colore scelto dal giocatore (`main`).
+// 2. I DETTAGLI dello stesso pezzo (cuscini, braccioli, pieghe, listelli...)
+//    usano una delle tonalità derivate qui sotto: sempre lo stesso colore,
+//    solo più chiaro o più scuro. Così ricolorando cambia tutto insieme.
+// 3. Le parti "di materiale" (legno, materasso, terra, vaso) usano i NEUTRI
+//    fissi qui sotto, presi dalla tavolozza: non cambiano col colore scelto.
+
+/** Le tonalità di un colore scelto, dalla più chiara alla più scura. */
+export interface Tones {
+  /** Quasi bianco ma ancora "tinto": fodere, bordini. */
+  pale: number;
+  /** Cuscini, pieghe, ripiani. */
+  light: number;
+  /** Il colore scelto, sulla parte principale. */
+  main: number;
+  /** Braccioli, fianchi, imbottiture in ombra. */
+  dark: number;
+  /** Fondi e incavi (es. il fondo della libreria). */
+  deep: number;
+}
+
+export function tonesOf(id: PaletteId): Tones {
+  const main = paletteHex(id);
+  return {
+    pale: lighter(main, 0.6),
+    light: lighter(main, 0.3),
+    main,
+    dark: darker(main, 0.14),
+    deep: darker(main, 0.3),
+  };
+}
+
+/** I neutri fissi dei "materiali", tutti dalla tavolozza. */
+export const NEUTRALS = {
+  wood: paletteHex('nocciola'),
+  woodDark: darker(paletteHex('nocciola'), 0.28),
+  fabric: paletteHex('crema'),
+  fabricSoft: lighter(paletteHex('crema'), 0.5),
+  soil: paletteHex('cacao'),
+  pot: paletteHex('pesca'),
+} as const;

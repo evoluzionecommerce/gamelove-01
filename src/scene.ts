@@ -49,19 +49,31 @@ export function createStage(container: HTMLElement): Stage {
 
 function addLights(scene: THREE.Scene): void {
   // Luce "cielo/terra": illumina tutto in modo morbido, senza ombre.
-  scene.add(new THREE.HemisphereLight(COLORS.skyLight, COLORS.groundLight, 2.2));
+  scene.add(new THREE.HemisphereLight(COLORS.skyLight, COLORS.groundLight, 1.55));
 
-  // Luce tipo "sole" che entra dal lato aperto della stanza e fa ombre leggere.
-  const sun = new THREE.DirectionalLight(COLORS.sunLight, 1.4);
-  sun.position.set(6, 10, 4);
+  // Luce calda tipo "sole del pomeriggio" che entra dal lato aperto della
+  // stanza: fa ombre morbide (bordi sfumati) sul pavimento e sulle pareti.
+  const sun = new THREE.DirectionalLight(COLORS.sunLight, 2.3);
+  // Un po' di lato (non alle spalle della telecamera), così le ombre si vedono accanto ai mobili.
+  sun.position.set(7, 9, 2.5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 4;
-  sun.shadow.bias = -0.0005;
-  const s = GRID_SIZE;
+  sun.shadow.radius = 6; // sfumatura dei bordi dell'ombra
+  sun.shadow.blurSamples = 16;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  // La "scatola" dell'ombra abbraccia solo la stanza: ombre più nitide e dettagliate.
+  const s = GRID_SIZE * 0.78;
   sun.shadow.camera.left = -s;
   sun.shadow.camera.right = s;
   sun.shadow.camera.top = s;
   sun.shadow.camera.bottom = -s;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 30;
   scene.add(sun);
+
+  // Una luce di riempimento leggera da sinistra, così il lato in ombra dei mobili non diventa grigio.
+  const fill = new THREE.DirectionalLight(COLORS.fillLight, 0.6);
+  fill.position.set(-3, 6, 9);
+  scene.add(fill);
 }

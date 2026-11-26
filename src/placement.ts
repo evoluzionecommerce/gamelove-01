@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, cellToWorld } from './constants';
 import { CATALOG, findEntry, type CatalogEntry } from './catalog';
-import { buildModel } from './models';
+import { CONTACT_SHADOW, buildModel } from './models';
 import { Grid, footprintCells, footprintSize, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
 import { paletteCss, type PaletteId } from './palette';
 import type { Room } from './room';
@@ -68,6 +68,9 @@ interface Anim {
 }
 
 const VANISH_DURATION = 0.16;
+/** Saltello del mobile in mano quando scatta di cella o ruota. */
+const GHOST_HOP_DURATION = 0.16;
+const GHOST_HOP_HEIGHT = 0.12;
 /** Piccolo "saltello" quando un mobile cambia colore. */
 const BUMP_DURATION = 0.24;
 /** Colori dell'evidenziazione al passaggio del mouse (si sommano al colore del mobile). */
@@ -107,6 +110,12 @@ export function createPlacement(opts: {
   let ghost: THREE.Group | null = null;
   /** Mobile e colore da cui è stato costruito il fantasma (per riusarlo). */
   let ghostKey: string | null = null;
+  /** Dove il fantasma "vuole" andare: ci arriva scivolando (vedi update). */
+  const ghostGoal = { position: new THREE.Vector3(), angle: 0 };
+  /** Vero = il prossimo movimento del fantasma è un salto secco (appena comparso). */
+  let ghostSnap = true;
+  /** Tempo del saltello del fantasma (scatto di cella o rotazione); <0 = fermo. */
+  let ghostHop = -1;
   /** Ultima posizione del mouse sul canvas (null = mouse fuori). */
   let lastPointer: { x: number; y: number } | null = null;
   /** Mobile posato sotto il mouse (quando non abbiamo niente in mano). */
@@ -276,6 +285,7 @@ export function createPlacement(opts: {
     }
     ghost = buildModel(entry.model, entry.width, entry.depth, color);
     ghost.traverse((o) => {
+      if (o.name === CONTACT_SHADOW) o.visible = false;
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
         o.castShadow = false;
         o.receiveShadow = false;
@@ -285,7 +295,9 @@ export function createPlacement(opts: {
       }
     });
     ghost.name = 'ghost';
+    ghost.visible = false;
     ghostKey = key;
+    ghostSnap = true; // un fantasma nuovo compare subito al suo posto
     scene.add(ghost);
     return ghost;
   }
@@ -299,6 +311,24 @@ export function createPlacement(opts: {
         if (!valid) o.material.color.lerp(red, 0.65);
       }
     });
+  }
+
+  /** Dà al fantasma la nuova meta; se cambia cella o rotazione fa un saltello. */
+  function moveGhostTo(g: THREE.Group, position: THREE.Vector3, angle: number): void {
+    // Si ruota sempre per la via breve (es. da 270° a 0° fa un quarto di giro, non tre).
+    const turns = Math.round((g.rotation.y - angle) / (Math.PI * 2));
+    const goalAngle = angle + turns * Math.PI * 2;
+    const changed = !ghostGoal.position.equals(position) || Math.abs(ghostGoal.angle - goalAngle) > 1e-6;
+    ghostGoal.position.copy(position);
+    ghostGoal.angle = goalAngle;
+    if (ghostSnap || !g.visible) {
+      g.position.copy(position);
+      g.rotation.y = goalAngle;
+      ghostSnap = false;
+    } else if (changed) {
+      ghostHop = 0;
+    }
+    g.visible = true;
   }
 
   function showTiles(cells: Cell[], valid: boolean): void {
@@ -343,6 +373,7 @@ export function createPlacement(opts: {
         origin.z > GRID_SIZE + 2;
       if (!origin || tooFar) {
         g.visible = false;
+        ghostSnap = true;
         tiles.visible = false;
         canvas.style.cursor = 'default';
         return;
@@ -350,9 +381,7 @@ export function createPlacement(opts: {
       const cells = footprintCells(origin, w, d);
       const valid = grid.canPlace(cells);
       target = { origin, cells, valid };
-      g.position.copy(footprintCenter(origin, w, d));
-      g.rotation.y = (-Math.PI / 2) * tool.rotation;
-      g.visible = true;
+      moveGhostTo(g, footprintCenter(origin, w, d), (-Math.PI / 2) * tool.rotation);
       tintGhost(valid);
       showTiles(cells, valid);
       canvas.style.cursor = valid ? 'pointer' : 'not-allowed';
@@ -536,6 +565,20 @@ export function createPlacement(opts: {
 
   return {
     update(dt) {
+      if (ghost && ghost.visible) {
+        // Il fantasma scivola verso la meta (veloce, ma si vede il movimento).
+        const k = 1 - Math.exp(-dt * 22);
+        ghost.position.x += (ghostGoal.position.x - ghost.position.x) * k;
+        ghost.position.z += (ghostGoal.position.z - ghost.position.z) * k;
+        ghost.rotation.y += (ghostGoal.angle - ghost.rotation.y) * k;
+        ghost.position.y = 0;
+        if (ghostHop >= 0) {
+          ghostHop += dt;
+          const t = Math.min(ghostHop / GHOST_HOP_DURATION, 1);
+          ghost.position.y = GHOST_HOP_HEIGHT * Math.sin(Math.PI * t);
+          if (t >= 1) ghostHop = -1;
+        }
+      }
       for (let i = anims.length - 1; i >= 0; i--) {
         const a = anims[i];
         a.elapsed += dt;
