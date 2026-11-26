@@ -5,7 +5,8 @@
 // non compaiono nella barra.
 // Per aggiungerne uno basta una riga: base, scelte, stile e due colori.
 // Le scelte non scritte prendono il valore di partenza della base.
-// L'ordine di PRESETS è quello della barra: tenere vicine le basi della stessa categoria.
+// Nella barra le voci sono divise in schede (`CATEGORIES`); dentro una scheda
+// l'ordine è quello di PRESETS.
 import { findBase } from './bases';
 import { normalizeSpec } from './spec';
 import type { FurnitureSpec } from './types';
@@ -18,14 +19,30 @@ export interface Preset {
 
 type PresetRow = { id: string; name: string } & Omit<FurnitureSpec, 'options'> & { options?: Record<string, string> };
 
+/**
+ * Le schede del catalogo, nell'ordine della barra. Ogni base dice in quale
+ * scheda sta (`category`); il tasto 1 apre la prima scheda, il 2 la seconda...
+ */
+export const CATEGORIES = ['Dormire', 'Sedute', 'Tavoli', 'Contenitori', 'Decorazioni'] as const;
+
 /** Una voce per base: la configurazione di partenza della barra. */
 const CATALOG_ROWS: PresetRow[] = [
+  // Dormire
   { id: 'letto', name: 'Letto', base: 'letto', style: 'moderno', colors: { fabric: 'cielo', frame: 'nocciola' }, options: { dimensione: 'matrimoniale', testata: 'alta', copriletto: 'piumone', cuscini: 'semplici' } },
+  { id: 'comodino', name: 'Comodino', base: 'comodino', style: 'moderno', colors: { fabric: 'crema', frame: 'nocciola' }, options: { frontale: 'due', base: 'gambe', sopra: 'lampada' } },
+  // Sedute
   { id: 'divano', name: 'Divano', base: 'divano', style: 'moderno', colors: { fabric: 'rosa', frame: 'nocciola' }, options: { posti: '3', chaise: 'nessuna', braccioli: 'larghi', cuscini: 'due' } },
-  { id: 'tavolo', name: 'Tavolo', base: 'tavolo', style: 'moderno', colors: { fabric: 'nocciola', frame: 'nocciola' } },
-  { id: 'sedia', name: 'Sedia', base: 'sedia', style: 'moderno', colors: { fabric: 'menta', frame: 'nocciola' } },
-  { id: 'libreria', name: 'Libreria', base: 'libreria', style: 'moderno', colors: { fabric: 'lilla', frame: 'nocciola' } },
-  { id: 'pianta', name: 'Pianta', base: 'pianta', style: 'moderno', colors: { fabric: 'salvia', frame: 'nocciola' } },
+  { id: 'poltrona', name: 'Poltrona', base: 'poltrona', style: 'moderno', colors: { fabric: 'limone', frame: 'nocciola' }, options: { schienale: 'alto', braccioli: 'larghi', base: 'gambe', cuscino: 'cuscino' } },
+  { id: 'sedia', name: 'Sedia', base: 'sedia', style: 'moderno', colors: { fabric: 'menta', frame: 'nocciola' }, options: { schienale: 'listelli', seduta: 'cuscino', braccioli: 'no' } },
+  // Tavoli
+  { id: 'tavolo', name: 'Tavolo', base: 'tavolo', style: 'moderno', colors: { fabric: 'nocciola', frame: 'nocciola' }, options: { forma: 'quadrato', gambe: 'quattro', piano: 'spesso', centrotavola: 'vaso' } },
+  { id: 'scrivania', name: 'Scrivania', base: 'scrivania', style: 'moderno', colors: { fabric: 'sabbia', frame: 'nocciola' }, options: { larghezza: '2', cassettiera: 'destra', gambe: 'quattro', sopra: 'lampada' } },
+  // Contenitori
+  { id: 'libreria', name: 'Libreria', base: 'libreria', style: 'moderno', colors: { fabric: 'lilla', frame: 'crema' }, options: { larghezza: '2', altezza: 'alta', contenuto: 'libri', ante: 'nessuna' } },
+  { id: 'armadio', name: 'Armadio', base: 'armadio', style: 'moderno', colors: { fabric: 'menta', frame: 'crema' }, options: { larghezza: '2', ante: 'battenti', cassetti: 'nessuno', altezza: 'media' } },
+  // Decorazioni
+  { id: 'pianta', name: 'Pianta', base: 'pianta', style: 'moderno', colors: { fabric: 'salvia', frame: 'pesca' }, options: { tipo: 'foglie', vaso: 'tondo', altezza: 'media' } },
+  { id: 'lampada', name: 'Lampada', base: 'lampada', style: 'moderno', colors: { fabric: 'pesca', frame: 'cacao' }, options: { tipo: 'dritta', paralume: 'cono', altezza: 'alta' } },
 ];
 
 /** Combinazioni con un nome proprio: per ora non sono nella barra (uso futuro). */
@@ -52,7 +69,13 @@ export function findPreset(id: string): Preset | undefined {
   return PRESETS.find((p) => p.id === id);
 }
 
-/** Etichetta del catalogo di un preset (la categoria della sua base). */
-export function presetCategory(preset: Preset): string {
-  return findBase(preset.spec.base)?.category ?? '';
+/** Le schede del catalogo con le loro voci, nell'ordine della barra. */
+export const CATALOG_TABS: readonly { name: string; presets: readonly Preset[] }[] = CATEGORIES.map((name) => ({
+  name,
+  presets: PRESETS.filter((p) => findBase(p.spec.base)?.category === name),
+}));
+
+// Ogni voce deve stare in una scheda: se una base ha una categoria sconosciuta, meglio accorgersene subito.
+for (const p of PRESETS) {
+  if (!CATALOG_TABS.some((t) => t.presets.includes(p))) throw new Error(`Preset "${p.id}": categoria sconosciuta`);
 }

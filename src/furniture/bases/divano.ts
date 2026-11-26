@@ -11,7 +11,7 @@ const ARM_WIDTH: Record<string, number> = { larghi: 0.24, sottili: 0.12, nessuno
 export const divano: BaseDef = {
   id: 'divano',
   name: 'Divano',
-  category: 'Soggiorno',
+  category: 'Sedute',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Tessuto' },

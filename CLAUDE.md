@@ -21,14 +21,15 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 - `src/furniture/` — costruttore modulare dei mobili:
   - `types.ts` (base, slot, opzione, `FurnitureSpec` = base + scelte + stile + 2 colori)
   - `kit.ts` (mattoncini geometrici, velo d'ombra), `styles.ts` (regole moderno/classico, solo dati)
-  - `parts.ts` (pezzi riutilizzabili che si disegnano secondo lo stile)
-  - `bases/` (un file per base: slot, opzioni, `onlyIf`, impronta, assemblaggio; elenco in `bases/index.ts`)
+  - `parts.ts` (pezzi riutilizzabili che si disegnano secondo lo stile: gambe, imbottiture, braccioli, sostegni dei piani, basamenti, frontali, maniglie, paralumi)
+  - `decor.ts` (piccoli oggetti che fanno parte di un mobile: libri, vasetti, frutta, candele, sveglia, lampada da tavolo)
+  - `bases/` (un file per base: slot, opzioni, `onlyIf`, impronta, assemblaggio; elenco in `bases/index.ts`). Basi: letto, comodino, divano, poltrona, sedia, tavolo, scrivania, libreria, armadio, pianta, lampada
   - `spec.ts` (correzione delle scelte, compatibilità, impronta ruotata), `builder.ts` (da descrizione a gruppo 3D)
-  - `presets.ts` (il catalogo della barra: una voce per base; combinazioni con nome tenute da parte in `IDEAS`)
+  - `presets.ts` (il catalogo della barra: una voce per base, divise nelle schede `CATEGORIES`; combinazioni con nome tenute da parte in `IDEAS`)
 - `src/grid.ts` — stato della griglia (solo dati): mobili posati (descrizione, posizione, rotazione, celle anche a L), colori di pavimento e pareti
 - `src/placement.ts` — mouse e tastiera: mobile in mano (con le sue modifiche dal pannello), rotazione, posa, sposta, elimina, pennello, animazioni
-- `src/ui.ts` — barra dei preset e dei colori, pannello di personalizzazione, istruzioni, barra della memoria, finestrella di conferma
-- `src/roomDoc.ts` — il "documento stanza" salvato (versione 2: solo le scelte dei mobili), il suo controllo e la conversione dalla versione 1
+- `src/ui.ts` — barra del catalogo a schede (tasti 1-5) e dei colori, pannello di personalizzazione, istruzioni, barra della memoria, finestrella di conferma
+- `src/roomDoc.ts` — il "documento stanza" salvato (versione 3: solo le scelte dei mobili), il suo controllo e la conversione dalle versioni 1 e 2
 - `src/storage.ts` — lettura e scrittura nel browser
 - `src/history.ts` — annulla/ripeti
 

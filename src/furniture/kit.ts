@@ -78,6 +78,19 @@ export class Kit {
     return mesh;
   }
 
+  /**
+   * Tubo: un cilindro sottile dal punto `a` al punto `b`, in qualsiasi
+   * direzione (aste ad arco, gambe di un treppiede).
+   */
+  tube(r: number, color: number, a: [number, number, number], b: [number, number, number], segments = 8): THREE.Mesh {
+    const from = new THREE.Vector3(...a);
+    const to = new THREE.Vector3(...b);
+    const mid = from.clone().add(to).multiplyScalar(0.5);
+    const mesh = this.add(new THREE.CylinderGeometry(r, r, from.distanceTo(to), segments), color, mid.x, mid.y, mid.z);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.sub(from).normalize());
+    return mesh;
+  }
+
   /** Velo d'ombra sul pavimento: un rettangolo w x d centrato in (x, z). */
   shadow(w: number, d: number, x = 0, z = 0): void {
     const mesh = contactShadow(w, d);

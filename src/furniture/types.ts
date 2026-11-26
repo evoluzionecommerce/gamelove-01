@@ -12,7 +12,8 @@ export type StyleId = 'moderno' | 'classico';
  * I due slot colore di ogni mobile (sempre nomi della tavolozza):
  * - `fabric` (tessuto): la parte morbida e "principale" (coperta, imbottitura);
  * - `frame` (struttura): gambe, telaio, cornici.
- * I mobili semplici usano solo `fabric` (mostrato come "Colore").
+ * Ogni base sceglie il nome che li spiega meglio nel pannello (es. per il
+ * tavolo "Piano" e "Struttura", per la pianta "Pianta" e "Vaso").
  */
 export type ColorSlotId = 'fabric' | 'frame';
 export type FurnitureColors = Record<ColorSlotId, PaletteId>;
@@ -77,7 +78,7 @@ export interface Footprint {
 export interface BaseDef {
   id: string;
   name: string;
-  /** Etichetta del catalogo (solo per raggruppare). */
+  /** Scheda del catalogo in cui compare (uno dei nomi di `CATEGORIES` in presets.ts). */
   category: string;
   slots: SlotDef[];
   /** Quali slot colore usa e come si chiamano nel pannello. Il primo è quello del pennello. */

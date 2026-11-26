@@ -16,8 +16,11 @@ import type { FurnitureSpec } from './furniture/types';
  * - Versione 1 (Fasi 4-5): ogni mobile = { catalogId, x, z, rotation, color }.
  * - Versione 2 (Fase 5b): ogni mobile = le sue scelte { base, options, style,
  *   colors: { fabric, frame } } più x, z, rotation.
+ * - Versione 3 (Fase 5c): stessa forma della 2, ma tavolo, sedia, libreria e
+ *   pianta sono diventati basi complete (con opzioni e due colori veri).
+ *   Le stanze vecchie si convertono con `upgradeSimpleBase`.
  */
-export const ROOM_DOC_VERSION = 2;
+export const ROOM_DOC_VERSION = 3;
 
 /** Un mobile nel documento: com'è fatto, più dove sta. */
 export interface RoomDocItem extends FurnitureSpec {
@@ -64,6 +67,29 @@ const V1_ITEMS: Record<string, Omit<FurnitureSpec, 'colors'>> = {
   libreria: { base: 'libreria', style: 'moderno', options: {} },
 };
 
+/**
+ * Fino alla versione 2 tavolo, sedia, libreria e pianta erano basi "semplici":
+ * nessuna opzione e un solo colore (il "tessuto"; la struttura restava
+ * nocciola senza usarla). Queste sono le scelte che li fanno sembrare come
+ * prima, e il colore della struttura che corrisponde al loro vecchio aspetto
+ * ("fabric" = lo stesso colore del tessuto, perché la libreria era tutta di
+ * un colore).
+ */
+const SIMPLE_BASES_V2: Record<string, { options: Record<string, string>; frame: PaletteId | 'fabric' }> = {
+  tavolo: { options: { forma: 'quadrato', gambe: 'quattro', piano: 'spesso', centrotavola: 'vaso' }, frame: 'nocciola' },
+  sedia: { options: { schienale: 'listelli', seduta: 'cuscino', braccioli: 'no' }, frame: 'nocciola' },
+  libreria: { options: { larghezza: '2', altezza: 'alta', contenuto: 'libri', ante: 'nessuna' }, frame: 'fabric' },
+  pianta: { options: { tipo: 'foglie', vaso: 'tondo', altezza: 'media' }, frame: 'pesca' },
+};
+
+/** Porta un mobile delle versioni 1-2 alle basi della versione 3 (gli altri restano com'erano). */
+function upgradeSimpleBase(spec: FurnitureSpec): FurnitureSpec {
+  const old = SIMPLE_BASES_V2[spec.base];
+  if (!old) return spec;
+  const frame = old.frame === 'fabric' ? spec.colors.fabric : old.frame;
+  return { ...spec, style: 'moderno', options: { ...old.options }, colors: { fabric: spec.colors.fabric, frame } };
+}
+
 /** Converte un mobile della versione 1 nelle scelte della versione 2. */
 function specFromV1(raw: Record<string, unknown>): FurnitureSpec | null {
   const { catalogId, color } = raw;
@@ -73,7 +99,7 @@ function specFromV1(raw: Record<string, unknown>): FurnitureSpec | null {
   return { ...old, options: { ...old.options }, colors: { fabric: color, frame: 'nocciola' } };
 }
 
-/** Legge le scelte di un mobile della versione 2 (i dettagli li controlla normalizeSpec). */
+/** Legge le scelte di un mobile delle versioni 2 e 3 (i dettagli li controlla normalizeSpec). */
 function specFromV2(raw: Record<string, unknown>): FurnitureSpec | null {
   const { base, options, style, colors } = raw;
   if (typeof base !== 'string' || !isObject(colors)) return null;
@@ -91,14 +117,15 @@ function specFromV2(raw: Record<string, unknown>): FurnitureSpec | null {
 
 /**
  * Controlla un documento arrivato "da fuori" (dal salvataggio del browser):
- * se è rovinato o di una versione sconosciuta restituisce null. Un documento
- * della versione 1 viene convertito. I singoli mobili o colori non validi
+ * se è rovinato o di una versione sconosciuta restituisce null. I documenti
+ * delle versioni 1 e 2 vengono convertiti. I singoli mobili o colori non validi
  * vengono scartati senza buttare via tutta la stanza.
  */
 export function parseRoomDoc(data: unknown): RoomDoc | null {
   if (!isObject(data)) return null;
-  if (data.version !== 1 && data.version !== ROOM_DOC_VERSION) return null;
+  if (data.version !== 1 && data.version !== 2 && data.version !== ROOM_DOC_VERSION) return null;
   const readSpec = data.version === 1 ? specFromV1 : specFromV2;
+  const upgrade = data.version === ROOM_DOC_VERSION ? (spec: FurnitureSpec) => spec : upgradeSimpleBase;
   const gridSize = isWholeNumber(data.gridSize) && data.gridSize > 0 ? data.gridSize : GRID_SIZE;
 
   const colors: RoomColors = { ...DEFAULT_ROOM_COLORS };
@@ -117,7 +144,7 @@ export function parseRoomDoc(data: unknown): RoomDoc | null {
       if (!isWholeNumber(x) || !isWholeNumber(z)) continue;
       if (rotation !== 0 && rotation !== 1 && rotation !== 2 && rotation !== 3) continue;
       const read = readSpec(raw);
-      const spec = read && normalizeSpec(read);
+      const spec = read && normalizeSpec(upgrade(read));
       if (!spec) continue;
       items.push({ ...spec, x, z, rotation });
     }

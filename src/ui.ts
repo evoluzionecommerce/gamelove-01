@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { buildFurniture } from './furniture/builder';
 import { findBase } from './furniture/bases';
-import { PRESETS, findPreset, presetCategory } from './furniture/presets';
+import { CATALOG_TABS, PRESETS, findPreset } from './furniture/presets';
 import { footprintOf, optionAllowed, specKey } from './furniture/spec';
 import { STYLE_IDS, STYLES } from './furniture/styles';
 import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
@@ -30,7 +30,10 @@ export function createUI(placement: Placement): void {
   help.className = 'help';
   document.body.appendChild(help);
 
-  // ---------- Barra del catalogo (i preset, raggruppati per categoria) ----------
+  // ---------- Barra del catalogo: schede per categoria, sotto le loro voci ----------
+  // Si vede una scheda alla volta. Le voci di tutte le schede esistono
+  // sempre (così le icone restano pronte); si mostrano solo quelle della
+  // scheda aperta.
   const bar = document.createElement('div');
   bar.className = 'catalog';
   const buttons = new Map<string, HTMLButtonElement>();
@@ -47,34 +50,49 @@ export function createUI(placement: Placement): void {
     thumbKeys.set(presetId, key);
   };
 
-  let group: HTMLDivElement | null = null;
-  let groupSlots: HTMLDivElement | null = null;
-  PRESETS.forEach((preset, i) => {
-    const category = presetCategory(preset);
-    if (!group || group.dataset.category !== category) {
-      if (group) bar.appendChild(divider());
-      group = document.createElement('div');
-      group.className = 'group';
-      group.dataset.category = category;
-      group.innerHTML = `<span class="group-label">${category}</span>`;
-      groupSlots = document.createElement('div');
-      groupSlots.className = 'group-slots';
-      group.appendChild(groupSlots);
-      bar.appendChild(group);
+  const shop = document.createElement('div');
+  shop.className = 'shop';
+  const tabsRow = document.createElement('div');
+  tabsRow.className = 'tabs';
+  const shelf = document.createElement('div');
+  shelf.className = 'shelf';
+  shop.append(tabsRow, shelf);
+  bar.appendChild(shop);
+
+  const tabButtons: HTMLButtonElement[] = [];
+  let openTab = 0;
+  const showTab = (index: number) => {
+    openTab = index;
+    tabButtons.forEach((t, i) => t.classList.toggle('open', i === index));
+    const visible = new Set(CATALOG_TABS[index].presets.map((p) => p.id));
+    for (const [id, btn] of buttons) btn.hidden = !visible.has(id);
+  };
+  /** In quale scheda sta un preset (-1 se in nessuna). */
+  const tabOf = (presetId: string | null) => CATALOG_TABS.findIndex((t) => t.presets.some((p) => p.id === presetId));
+
+  CATALOG_TABS.forEach((tab, i) => {
+    const t = document.createElement('button');
+    t.className = 'tab';
+    t.title = `${tab.name} - tasto ${i + 1}`;
+    t.innerHTML = `<span class="tab-key">${i + 1}</span>${tab.name}`;
+    t.addEventListener('click', () => showTab(i));
+    tabsRow.appendChild(t);
+    tabButtons.push(t);
+    for (const preset of tab.presets) {
+      const btn = document.createElement('button');
+      btn.className = 'slot';
+      btn.title = preset.name;
+      btn.innerHTML = `
+        <img alt="" draggable="false" />
+        <span class="name">${preset.name}</span>
+        <span class="size"></span>`;
+      btn.addEventListener('click', () => placement.selectPreset(preset.id));
+      shelf.appendChild(btn);
+      buttons.set(preset.id, btn);
+      setThumb(preset.id, preset.spec);
     }
-    const btn = document.createElement('button');
-    btn.className = 'slot';
-    btn.title = `${preset.name} - tasto ${i + 1}`;
-    btn.innerHTML = `
-      <span class="key">${i + 1}</span>
-      <img alt="" draggable="false" />
-      <span class="name">${preset.name}</span>
-      <span class="size"></span>`;
-    btn.addEventListener('click', () => placement.selectPreset(preset.id));
-    groupSlots!.appendChild(btn);
-    buttons.set(preset.id, btn);
-    setThumb(preset.id, preset.spec);
   });
+  showTab(0);
 
   bar.appendChild(divider());
 
@@ -118,17 +136,30 @@ export function createUI(placement: Placement): void {
   // ---------- Pannello di personalizzazione ----------
   const panel = createCustomPanel(placement, thumbnailer);
 
-  // Scorciatoie: 1-9 scelgono dal catalogo, G la gomma, P il pennello.
+  // Scorciatoie: 1-5 aprono una scheda e prendono la sua prima voce; premendo
+  // di nuovo lo stesso numero si passa alla voce dopo. G la gomma, P il pennello.
+  let heldPreset: string | null = null;
   window.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const n = Number(event.key);
-    if (Number.isInteger(n) && n >= 1 && n <= PRESETS.length) placement.selectPreset(PRESETS[n - 1].id);
+    if (Number.isInteger(n) && n >= 1 && n <= CATALOG_TABS.length) {
+      const list = CATALOG_TABS[n - 1].presets;
+      const here = list.findIndex((p) => p.id === heldPreset);
+      showTab(n - 1);
+      placement.selectPreset(list[(here + 1) % list.length].id);
+    }
     if (event.key === 'g' || event.key === 'G') placement.toggleEraser();
     if (event.key === 'p' || event.key === 'P') placement.togglePaint();
   });
 
   // ---------- Aggiornamento quando cambia lo strumento ----------
   placement.onChange((state) => {
+    // Preso un mobile dal catalogo (anche con un clic), si apre la sua scheda.
+    if (state.presetId !== heldPreset) {
+      heldPreset = state.presetId;
+      const tab = tabOf(state.presetId);
+      if (tab >= 0 && tab !== openTab) showTab(tab);
+    }
     for (const [id, btn] of buttons) btn.classList.toggle('active', state.presetId === id);
     eraser.classList.toggle('active', state.tool === 'erase');
     for (const [id, sw] of swatches) sw.classList.toggle('active', state.color === id);
@@ -186,7 +217,7 @@ function helpText(state: PlacementState): string {
   }
   return [
     '<div class="title">Arreda la stanza</div>',
-    row(`1-${PRESETS.length}`, 'scegli un mobile dalla barra'),
+    row(`1-${CATALOG_TABS.length}`, 'scegli una scheda; di nuovo: il mobile dopo'),
     row('Clic', 'su un mobile per spostarlo o personalizzarlo'),
     row('Clic destro', 'o Canc: elimina il mobile'),
     row('Colori', 'scegli un colore e dipingi mobili, pavimento e pareti'),
