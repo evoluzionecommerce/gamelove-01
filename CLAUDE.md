@@ -16,7 +16,8 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 - `src/main.ts` — avvio: collega stanza, interazione, interfaccia, salvataggio; ciclo di disegno
 - `src/constants.ts` — griglia, misure, colori "tecnici" (sfondo, luci, evidenziazioni), `cellToWorld` / `worldToCell`
 - `src/palette.ts` — tavolozza unica dei 12 colori; tonalità derivate (`tonesOf`) e neutri fissi (`NEUTRALS`)
-- `src/scene.ts` — renderer, camera isometrica, luci e ombre
+- `src/scene.ts` — renderer, camera isometrica, luci e ombre (più leggere su telefoni e tablet: `LIGHT_MODE`)
+- `src/view.ts` — la vista: la stanza entra sempre intera nello spazio libero (`setInsets`), zoom, spostamento, centratura
 - `src/room.ts` — pavimento, griglia, pareti, battiscopa e bordo superiore
 - `src/furniture/` — costruttore modulare dei mobili:
   - `types.ts` (base, slot, opzione, `FurnitureSpec` = base + scelte + stile + 2 colori)
@@ -26,12 +27,18 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
   - `bases/` (un file per base: slot, opzioni, `onlyIf`, impronta, assemblaggio; elenco in `bases/index.ts`). Basi: letto, comodino, divano, poltrona, sedia, tavolo, scrivania, libreria, armadio, pianta, lampada
   - `spec.ts` (correzione delle scelte, compatibilità, impronta ruotata), `builder.ts` (da descrizione a gruppo 3D)
   - `presets.ts` (il catalogo della barra: una voce per base, divise nelle schede `CATEGORIES`; combinazioni con nome tenute da parte in `IDEAS`)
-- `src/grid.ts` — stato della griglia (solo dati): mobili posati (descrizione, posizione, rotazione, celle anche a L), colori di pavimento e pareti
-- `src/placement.ts` — mouse e tastiera: mobile in mano (con le sue modifiche dal pannello), rotazione, posa, sposta, elimina, pennello, animazioni
-- `src/ui.ts` — barra del catalogo a schede (tasti 1-5) e dei colori, pannello di personalizzazione, istruzioni, barra della memoria, finestrella di conferma
-- `src/roomDoc.ts` — il "documento stanza" salvato (versione 3: solo le scelte dei mobili), il suo controllo e la conversione dalle versioni 1 e 2
+- `src/grid.ts` — stato della griglia (solo dati): mobili posati (descrizione, posizione, rotazione, celle anche a L), colori di pavimento e pareti, Deposito (mobili riposti)
+- `src/placement.ts` — dito, mouse e tastiera (gesti in `Gesture`: tocco, trascinamento, due dita; rotella e tasto centrale per la vista): cursore libero con selezione (ruota, sposta, duplica, modifica, riponi, elimina), mobile in mano (catalogo, Deposito, spostato, copia), pennello, animazioni; `selectionAnchor` per la barra di icone
+- `src/ui.ts` — barra del catalogo a schede (tasti 1-5) con la scheda Deposito (tasto 6) e i colori, barra di icone del mobile selezionato, barra degli strumenti (mobile in mano, pennello), pannello "Modifica", istruzioni, barra della memoria (con Centra e zoom), finestrella di conferma. Su schermo stretto (`COMPACT_MEDIA`, stessa regola del CSS) barra in fondo con cassetti dal basso; `insets()` dice alla vista quanto spazio occupano le barre
+- `src/roomDoc.ts` — il "documento stanza" salvato (versione 4: scelte dei mobili posati e Deposito), il suo controllo e la conversione dalle versioni 1-3
 - `src/storage.ts` — lettura e scrittura nel browser
 - `src/history.ts` — annulla/ripeti
+
+## Regola fissa: mobile-first (scelta A4 in REGIA.md)
+- Ogni funzione deve funzionare anche con il dito e su uno schermo stretto (telefono in verticale e in orizzontale, tablet).
+- Tastiera, passaggio del mouse e clic destro sono solo comodità da desktop: ogni azione ha anche un pulsante o un tocco.
+- Bersagli toccabili di almeno 44px, zone sicure del telefono rispettate, niente che esca dallo schermo.
+- Prima di chiudere una fase: prova nel pannello browser con `resize_window` (mobile 375x812, telefono in orizzontale, tablet, desktop).
 
 ## Come lavorare con Alessio
 - Spiegazioni in italiano semplice, niente gergo non spiegato, niente emoji nelle tabelle.

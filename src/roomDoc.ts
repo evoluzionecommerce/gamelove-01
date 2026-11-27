@@ -19,8 +19,11 @@ import type { FurnitureSpec } from './furniture/types';
  * - Versione 3 (Fase 5c): stessa forma della 2, ma tavolo, sedia, libreria e
  *   pianta sono diventati basi complete (con opzioni e due colori veri).
  *   Le stanze vecchie si convertono con `upgradeSimpleBase`.
+ * - Versione 4 (Fase 5d): in più il Deposito (`storage`), i mobili riposti
+ *   con tutte le loro scelte. Le stanze delle versioni 1-3 partono con il
+ *   Deposito vuoto.
  */
-export const ROOM_DOC_VERSION = 3;
+export const ROOM_DOC_VERSION = 4;
 
 /** Un mobile nel documento: com'è fatto, più dove sta. */
 export interface RoomDocItem extends FurnitureSpec {
@@ -35,11 +38,13 @@ export interface RoomDoc {
   gridSize: number;
   colors: RoomColors;
   items: RoomDocItem[];
+  /** Il Deposito: i mobili riposti (il più recente per primo), solo le loro scelte. */
+  storage: FurnitureSpec[];
 }
 
 /** Una stanza vuota con i colori di partenza. */
 export function emptyRoomDoc(): RoomDoc {
-  return { version: ROOM_DOC_VERSION, gridSize: GRID_SIZE, colors: { ...DEFAULT_ROOM_COLORS }, items: [] };
+  return { version: ROOM_DOC_VERSION, gridSize: GRID_SIZE, colors: { ...DEFAULT_ROOM_COLORS }, items: [], storage: [] };
 }
 
 /** Vero se la stanza è vuota e con i colori di partenza (non c'è niente da perdere). */
@@ -47,6 +52,7 @@ export function isPristine(doc: RoomDoc): boolean {
   const d = DEFAULT_ROOM_COLORS;
   return (
     doc.items.length === 0 &&
+    doc.storage.length === 0 &&
     doc.colors.floor === d.floor &&
     doc.colors.wallLeft === d.wallLeft &&
     doc.colors.wallRight === d.wallRight
@@ -99,7 +105,7 @@ function specFromV1(raw: Record<string, unknown>): FurnitureSpec | null {
   return { ...old, options: { ...old.options }, colors: { fabric: color, frame: 'nocciola' } };
 }
 
-/** Legge le scelte di un mobile delle versioni 2 e 3 (i dettagli li controlla normalizeSpec). */
+/** Legge le scelte di un mobile delle versioni 2-4 (i dettagli li controlla normalizeSpec). */
 function specFromV2(raw: Record<string, unknown>): FurnitureSpec | null {
   const { base, options, style, colors } = raw;
   if (typeof base !== 'string' || !isObject(colors)) return null;
@@ -118,14 +124,15 @@ function specFromV2(raw: Record<string, unknown>): FurnitureSpec | null {
 /**
  * Controlla un documento arrivato "da fuori" (dal salvataggio del browser):
  * se è rovinato o di una versione sconosciuta restituisce null. I documenti
- * delle versioni 1 e 2 vengono convertiti. I singoli mobili o colori non validi
+ * delle versioni 1-3 vengono convertiti. I singoli mobili o colori non validi
  * vengono scartati senza buttare via tutta la stanza.
  */
 export function parseRoomDoc(data: unknown): RoomDoc | null {
   if (!isObject(data)) return null;
-  if (data.version !== 1 && data.version !== 2 && data.version !== ROOM_DOC_VERSION) return null;
-  const readSpec = data.version === 1 ? specFromV1 : specFromV2;
-  const upgrade = data.version === ROOM_DOC_VERSION ? (spec: FurnitureSpec) => spec : upgradeSimpleBase;
+  const version = data.version;
+  if (version !== 1 && version !== 2 && version !== 3 && version !== ROOM_DOC_VERSION) return null;
+  const readSpec = version === 1 ? specFromV1 : specFromV2;
+  const upgrade = version >= 3 ? (spec: FurnitureSpec) => spec : upgradeSimpleBase;
   const gridSize = isWholeNumber(data.gridSize) && data.gridSize > 0 ? data.gridSize : GRID_SIZE;
 
   const colors: RoomColors = { ...DEFAULT_ROOM_COLORS };
@@ -150,7 +157,18 @@ export function parseRoomDoc(data: unknown): RoomDoc | null {
     }
   }
 
-  return { version: ROOM_DOC_VERSION, gridSize, colors, items };
+  // Il Deposito esiste dalla versione 4: prima si parte vuoti.
+  const storage: FurnitureSpec[] = [];
+  if (version === ROOM_DOC_VERSION && Array.isArray(data.storage)) {
+    for (const raw of data.storage) {
+      if (!isObject(raw)) continue;
+      const read = specFromV2(raw);
+      const spec = read && normalizeSpec(read);
+      if (spec) storage.push(spec);
+    }
+  }
+
+  return { version: ROOM_DOC_VERSION, gridSize, colors, items, storage };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

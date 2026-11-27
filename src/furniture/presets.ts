@@ -69,6 +69,11 @@ export function findPreset(id: string): Preset | undefined {
   return PRESETS.find((p) => p.id === id);
 }
 
+/** La voce del catalogo di una base (serve a "Come da catalogo" nel pannello). */
+export function presetForBase(base: string): Preset | undefined {
+  return PRESETS.find((p) => p.spec.base === base);
+}
+
 /** Le schede del catalogo con le loro voci, nell'ordine della barra. */
 export const CATALOG_TABS: readonly { name: string; presets: readonly Preset[] }[] = CATEGORIES.map((name) => ({
   name,

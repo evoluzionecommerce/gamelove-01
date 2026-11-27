@@ -56,6 +56,8 @@ export class Grid {
   private nextId = 1;
   /** Colori di pavimento e pareti: fanno parte dello stato come i mobili. */
   private roomColors: RoomColors = { ...DEFAULT_ROOM_COLORS };
+  /** Il Deposito: mobili riposti, il più recente per primo (solo le scelte, niente posizione). */
+  private stored: FurnitureSpec[] = [];
 
   constructor(size: number = GRID_SIZE) {
     this.size = size;
@@ -76,6 +78,14 @@ export class Grid {
   /** Vero se tutte le celle indicate sono dentro la stanza e libere. */
   canPlace(cells: Cell[]): boolean {
     return cells.length > 0 && cells.every((c) => this.isFree(c));
+  }
+
+  /** Come canPlace, ma le celle del mobile `id` contano come libere (serve per ruotarlo o modificarlo dov'è). */
+  canPlaceIgnoring(cells: Cell[], id: number): boolean {
+    return (
+      cells.length > 0 &&
+      cells.every((c) => this.isInside(c) && (this.occupancy.get(Grid.key(c)) ?? id) === id)
+    );
   }
 
   /** Posa un mobile. Restituisce l'oggetto creato, oppure null se non c'è posto. */
@@ -128,6 +138,40 @@ export class Grid {
     return item;
   }
 
+  /**
+   * Sposta e/o ruota un mobile posato senza toglierlo (es. ruotarlo sul posto),
+   * solo se nella nuova posizione c'è spazio. Restituisce il mobile aggiornato.
+   */
+  moveItem(id: number, origin: Cell, rotation: Rotation): PlacedItem | undefined {
+    const item = this.items.get(id);
+    if (!item) return undefined;
+    const { cells } = placedFootprint(item.spec, rotation, origin);
+    if (!this.canPlaceIgnoring(cells, id)) return undefined;
+    for (const c of item.cells) this.occupancy.delete(Grid.key(c));
+    item.origin = { ...origin };
+    item.rotation = rotation;
+    item.cells = cells;
+    for (const c of cells) this.occupancy.set(Grid.key(c), id);
+    return item;
+  }
+
+  // ---------- Deposito ----------
+
+  /** Mette un mobile nel Deposito (in cima alla lista). */
+  store(spec: FurnitureSpec): void {
+    this.stored.unshift(cloneSpec(spec));
+  }
+
+  /** Toglie dal Deposito il mobile in posizione `index` e lo restituisce. */
+  takeStored(index: number): FurnitureSpec | undefined {
+    const [spec] = this.stored.splice(index, 1);
+    return spec;
+  }
+
+  storedItems(): FurnitureSpec[] {
+    return this.stored.map(cloneSpec);
+  }
+
   surfaceColor(surface: Surface): PaletteId {
     return this.roomColors[surface];
   }
@@ -154,7 +198,7 @@ export class Grid {
     const items = this.allItems()
       .map((it) => ({ ...cloneSpec(it.spec), x: it.origin.x, z: it.origin.z, rotation: it.rotation }))
       .sort((a, b) => a.z - b.z || a.x - b.x);
-    return { version: ROOM_DOC_VERSION, gridSize: this.size, colors: { ...this.roomColors }, items };
+    return { version: ROOM_DOC_VERSION, gridSize: this.size, colors: { ...this.roomColors }, items, storage: this.storedItems() };
   }
 
   /**
@@ -166,6 +210,11 @@ export class Grid {
     this.occupancy.clear();
     this.items.clear();
     this.roomColors = { ...doc.colors };
+    this.stored = [];
+    for (const raw of doc.storage ?? []) {
+      const spec = normalizeSpec(raw);
+      if (spec) this.stored.push(spec);
+    }
     const placed: PlacedItem[] = [];
     for (const it of doc.items) {
       const spec = normalizeSpec(it);

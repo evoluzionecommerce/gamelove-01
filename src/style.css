@@ -13,6 +13,27 @@ body {
   height: 100%;
 }
 
+/* Sul canvas i gesti sono del gioco (due dita = vista): il browser non zooma né scorre.
+   Il resto della pagina resta libero, così chi ne ha bisogno può ancora ingrandire l'interfaccia. */
+#app canvas {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+button {
+  touch-action: manipulation; /* niente attesa del doppio tocco sui pulsanti */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Elemento invisibile che misura le zone sicure del telefono (notch, barra di sistema) */
+.safe-probe {
+  position: fixed;
+  inset: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* ---------- Interfaccia sopra il gioco ---------- */
 
 body {
@@ -25,8 +46,8 @@ body {
 /* Istruzioni in alto a sinistra */
 .help {
   position: fixed;
-  top: 16px;
-  left: 16px;
+  top: calc(16px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
   padding: 12px 16px;
   background: rgba(255, 251, 245, 0.88);
   border-radius: 16px;
@@ -69,7 +90,7 @@ body {
 .catalog {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   display: flex;
   align-items: stretch;
@@ -108,11 +129,6 @@ body {
   border-color: #f2c879;
   background: #fff1cf;
   transform: translateY(-4px);
-}
-
-.catalog .eraser.active {
-  border-color: #f08a8a;
-  background: #fde3e3;
 }
 
 .catalog img,
@@ -200,26 +216,62 @@ body {
   display: none;
 }
 
-/* Gruppi della barra: la categoria è una piccola etichetta sopra i suoi mobili */
-.catalog .group {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.catalog .group-slots {
+/* Deposito: i mobili riposti (scorre di lato se sono tanti) */
+.catalog .depot {
   display: flex;
   gap: 8px;
+  max-width: calc(80px * 5 + 8px * 4);
+  overflow-x: auto;
 }
 
-.catalog .group-label {
-  padding-left: 6px;
-  font-size: 10px;
+.catalog .depot[hidden] {
+  display: none;
+}
+
+.catalog .depot-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: calc(80px * 3 + 8px * 2);
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #a08c78;
+}
+
+.catalog .depot-empty b {
+  color: #6b5a4b;
+}
+
+.catalog .depot-empty em {
+  font-style: normal;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #c4ae96;
-  pointer-events: none;
+  color: #6b5a4b;
+}
+
+.catalog .tab-count {
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f2c879;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-align: center;
+  color: #5a4a3d;
+}
+
+.catalog .tab-count:empty {
+  display: none;
+}
+
+.catalog .tab.bump {
+  animation: tab-bump 0.4s ease;
+}
+
+@keyframes tab-bump {
+  0%, 100% { transform: none; }
+  40% { transform: translateY(-4px) scale(1.08); }
 }
 
 .catalog .divider {
@@ -311,8 +363,8 @@ body {
 /* ---------- Barra della memoria (in alto a destra) ---------- */
 .memory {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: calc(16px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
   display: flex;
   align-items: center;
   gap: 4px;
@@ -358,8 +410,8 @@ body {
 /* Scritta "Salvato": compare e sparisce piano sotto la barra */
 .saved {
   position: fixed;
-  top: 64px;
-  right: 22px;
+  top: calc(64px + env(safe-area-inset-top));
+  right: calc(22px + env(safe-area-inset-right));
   font-size: 12px;
   color: #a08c78;
   opacity: 0;
@@ -463,10 +515,11 @@ body {
 /* Agganciato in alto (non centrato): se il pannello si allunga, le opzioni non si spostano sotto il mouse */
 .custom {
   position: fixed;
-  top: 72px;
-  right: 16px;
+  top: calc(72px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
   width: 248px;
   max-height: calc(100vh - 72px - 165px);
+  overscroll-behavior: contain;
   overflow-y: auto;
   padding: 14px;
   background: rgba(255, 251, 245, 0.94);
@@ -621,4 +674,724 @@ body {
 
 .custom-reset:hover {
   background: #fff1cf;
+}
+
+/* ---------- Barra di icone del mobile selezionato ---------- */
+/* Segue il mobile sullo schermo (la posizione la scrive ui.ts a ogni fotogramma) */
+.actions {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  background: rgba(255, 251, 245, 0.95);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(120, 90, 60, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.actions.show {
+  opacity: 1;
+  pointer-events: auto;
+  animation: actions-pop 0.18s ease-out;
+}
+
+@keyframes actions-pop {
+  from { opacity: 0; scale: 0.85; }
+  to { opacity: 1; scale: 1; }
+}
+
+.act {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 11px;
+  background: #fbf3e8;
+  color: #6b5a4b;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease, border-color 0.12s ease;
+}
+
+.act:hover {
+  background: #fff1cf;
+  transform: translateY(-2px);
+}
+
+.act.active {
+  border-color: #f2c879;
+  background: #fff1cf;
+}
+
+.act-delete:hover {
+  background: #fde3e3;
+}
+
+.act-sep {
+  width: 2px;
+  height: 22px;
+  margin: 0 4px;
+  border-radius: 1px;
+  background: #eadccb;
+}
+
+/* Fumetto con il nome e la scorciatoia */
+.act::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%) translateY(3px);
+  padding: 4px 9px;
+  border-radius: 9px;
+  background: #5a4a3d;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: pre;
+  color: #fffaf2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.actions.below .act::after {
+  bottom: auto;
+  top: calc(100% + 9px);
+}
+
+.act:hover::after {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+
+/* Pulsante per chiudere il pannello "Modifica" */
+.custom-head > div {
+  flex: 1 1 auto;
+}
+
+.custom-close {
+  align-self: flex-start;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: #fbf3e8;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: #8a7562;
+  cursor: pointer;
+}
+
+.custom-close:hover {
+  background: #fff1cf;
+}
+
+.custom-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* =====================================================================
+   Fase 5e — mobile-first: dito, schermi stretti, zone sicure
+   ===================================================================== */
+
+/* Pezzi che esistono solo su uno dei due formati */
+.compact-only,
+.help-toggle,
+.dock,
+.panel-swatches {
+  display: none;
+}
+
+/* Etichetta corta sotto le icone della barra del mobile (solo col dito) */
+.act-label {
+  display: none;
+}
+
+/* ---------- Barra degli strumenti: mobile in mano o pennello ---------- */
+/* Sugli schermi larghi sta in alto a destra, sotto la barra della memoria
+   (lì c'è anche il pannello "Modifica", ma i due non si vedono mai insieme) */
+.toolbar {
+  position: fixed;
+  top: calc(86px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px;
+  background: rgba(255, 251, 245, 0.95);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgba(120, 90, 60, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.toolbar.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.tool-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 56px;
+  min-height: 48px;
+  padding: 4px 8px;
+  border: 2px solid transparent;
+  border-radius: 13px;
+  background: #fbf3e8;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b5a4b;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.tool-btn[hidden],
+.tool-btn.compact-only {
+  display: none;
+}
+
+.tool-btn.active {
+  border-color: #f2c879;
+  background: #fff1cf;
+}
+
+.tool-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tool-place:not(:disabled) {
+  background: #dcebcf;
+}
+
+.tool-cancel {
+  background: #f3e6d6;
+}
+
+.tool-brush {
+  flex-direction: row;
+  gap: 8px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.tool-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 3px rgba(120, 90, 60, 0.3);
+}
+
+@media (hover: hover) {
+  .tool-btn:hover:not(:disabled) {
+    background: #fff1cf;
+  }
+}
+
+/* ---------- Dito: bersagli di almeno 44px, niente "passaggio del mouse" appiccicoso ---------- */
+@media (pointer: coarse) {
+  .act {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mem-btn {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .catalog .tab {
+    min-height: 44px;
+    align-items: center;
+    padding: 4px 12px;
+  }
+
+  .catalog .swatches {
+    grid-template-columns: repeat(6, 36px);
+    gap: 8px;
+  }
+
+  .catalog .swatch {
+    width: 36px;
+    height: 36px;
+  }
+
+  .chip {
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  .color-pick {
+    min-height: 48px;
+  }
+
+  .custom-close {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+  }
+
+  .custom-reset,
+  .dialog-buttons button {
+    min-height: 44px;
+  }
+}
+
+@media (hover: none) {
+  .catalog .slot:hover:not(.active),
+  .catalog .tab:hover:not(.open),
+  .mem-btn:hover:not(:disabled),
+  .chip:hover:not(:disabled):not(.active),
+  .custom-close:hover,
+  .custom-reset:hover {
+    transform: none;
+    background: #fbf3e8;
+  }
+
+  .mem-btn:hover:not(:disabled) {
+    background: transparent;
+  }
+
+  .catalog .tab:hover:not(.open) {
+    background: transparent;
+    color: #b49d86;
+  }
+
+  .catalog .swatch:hover:not(.active),
+  .act:hover {
+    transform: none;
+  }
+
+  .act:hover:not(.active) {
+    background: #fbf3e8;
+  }
+
+  .act::after {
+    display: none; /* i fumetti esistono solo col mouse */
+  }
+}
+
+/* Barra di icone del mobile col dito: icone più grandi con il nome sotto */
+.actions.touch .act {
+  width: 52px;
+  height: 52px;
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 1px;
+}
+
+.actions.touch .act-label {
+  display: block;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.actions.touch .act::after {
+  display: none;
+}
+
+/* ---------- Schermo stretto: telefono (verticale e orizzontale), tablet in verticale ---------- */
+@media (max-width: 820px), (max-height: 520px) {
+  .wide-only {
+    display: none !important;
+  }
+
+  .compact-only {
+    display: revert;
+  }
+
+  .tool-btn.compact-only:not([hidden]) {
+    display: flex;
+  }
+
+  /* Istruzioni: chiuse dietro "?" */
+  .help {
+    top: calc(10px + env(safe-area-inset-top));
+    left: calc(10px + env(safe-area-inset-left));
+    padding: 0;
+    min-width: 0;
+    background: none;
+    box-shadow: none;
+    pointer-events: auto;
+  }
+
+  .help-toggle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 14px;
+    background: rgba(255, 251, 245, 0.92);
+    box-shadow: 0 6px 20px rgba(120, 90, 60, 0.12);
+    font-family: inherit;
+    font-size: 19px;
+    font-weight: 800;
+    color: #6b5a4b;
+    cursor: pointer;
+  }
+
+  .help.open .help-toggle {
+    background: #fff1cf;
+  }
+
+  .help-body {
+    display: none;
+    margin-top: 8px;
+    max-width: min(300px, calc(100vw - 24px));
+    padding: 12px 14px;
+    background: rgba(255, 251, 245, 0.96);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(120, 90, 60, 0.18);
+  }
+
+  .help.open .help-body {
+    display: block;
+  }
+
+  .help kbd {
+    white-space: nowrap;
+  }
+
+  /* Barra della memoria: solo icone */
+  .memory {
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    padding: 4px;
+    gap: 2px;
+  }
+
+  .mem-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .mem-btn span {
+    display: none;
+  }
+
+  .saved {
+    top: calc(64px + env(safe-area-inset-top));
+    right: calc(14px + env(safe-area-inset-right));
+  }
+
+  /* Barra in fondo: apre i cassetti */
+  .dock,
+  .toolbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+    background: rgba(255, 251, 245, 0.96);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -6px 24px rgba(120, 90, 60, 0.12);
+  }
+
+  .dock {
+    transition: opacity 0.16s ease, transform 0.16s ease;
+  }
+
+  /* Con un mobile in mano o il pennello, al posto della barra in fondo c'è quella degli strumenti */
+  body.has-tool .dock {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(12px);
+  }
+
+  .toolbar {
+    top: auto;
+    transform: translateY(12px);
+    overflow-x: auto;
+    justify-content: safe center;
+  }
+
+  .toolbar.show {
+    transform: none;
+  }
+
+  .tool-btn {
+    flex: 0 1 72px;
+    min-width: 52px;
+    min-height: 52px;
+  }
+
+  .tool-brush {
+    flex: 0 1 auto;
+  }
+
+  .dock-btn {
+    position: relative;
+    flex: 1 1 0;
+    max-width: 120px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 52px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    background: #fbf3e8;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    color: #6b5a4b;
+    cursor: pointer;
+  }
+
+  .dock-btn.active {
+    border-color: #f2c879;
+    background: #fff1cf;
+  }
+
+  .dock-btn.bump {
+    animation: tab-bump 0.4s ease;
+  }
+
+  .dock-count {
+    position: absolute;
+    top: 2px;
+    right: calc(50% - 34px);
+    min-width: 18px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: #f2c879;
+    font-size: 11px;
+    line-height: 16px;
+    color: #5a4a3d;
+  }
+
+  .dock-count:empty {
+    display: none;
+  }
+
+  /* Il catalogo diventa un cassetto che sale da dietro la barra in fondo */
+  .catalog {
+    left: 0;
+    right: 0;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    z-index: 15;
+    flex-direction: column;
+    gap: 6px;
+    max-width: none;
+    max-height: calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 12px calc(12px + env(safe-area-inset-right)) 18px calc(12px + env(safe-area-inset-left));
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -8px 26px rgba(120, 90, 60, 0.14);
+    transform: translateY(calc(100% + 80px));
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0s linear 0.22s;
+  }
+
+  .catalog.open-shop,
+  .catalog.open-colors {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.22s ease, visibility 0s;
+  }
+
+  .catalog .divider,
+  .catalog:not(.open-colors) .colors,
+  .catalog.open-colors .shop {
+    display: none;
+  }
+
+  .catalog .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .catalog .tab {
+    min-height: 44px;
+    align-items: center;
+    padding: 4px 12px;
+  }
+
+  .catalog .shelf {
+    min-width: 0;
+    overflow-x: auto;
+    padding-top: 6px; /* spazio per la voce attiva che sale un po' */
+    scrollbar-width: none;
+  }
+
+  .catalog .depot {
+    max-width: none;
+    overflow: visible;
+  }
+
+  .catalog .depot-empty {
+    width: auto;
+    max-width: 320px;
+    min-height: 96px;
+  }
+
+  .catalog .colors {
+    align-items: center;
+  }
+
+  .catalog .swatches {
+    grid-template-columns: repeat(6, 40px);
+    gap: 10px;
+  }
+
+  .catalog .swatch {
+    width: 40px;
+    height: 40px;
+  }
+
+  .catalog .colors-key,
+  .catalog .tab-key {
+    display: none;
+  }
+
+  /* Pannello "Modifica": un cassetto dal basso, sopra la barra in fondo */
+  .custom {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    width: auto;
+    max-height: min(56dvh, 480px);
+    padding: 14px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    background: #fffbf5;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -8px 30px rgba(120, 90, 60, 0.18);
+    transform: translateY(24px);
+  }
+
+  .custom-head img {
+    width: 52px;
+    height: 52px;
+  }
+
+  .panel-swatches {
+    display: grid;
+    grid-template-columns: repeat(6, 40px);
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .panel-swatches .swatch {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    border-radius: 50%;
+    background: var(--swatch);
+    box-shadow: 0 1px 3px rgba(120, 90, 60, 0.25);
+    cursor: pointer;
+  }
+
+  .panel-swatches .swatch.active {
+    box-shadow: 0 0 0 2px #fffaf2, 0 0 0 4px #6b5a4b;
+  }
+
+  .custom-close {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+  }
+
+  .chip {
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  /* La barra di icone del mobile sta sopra le barre (mai coperta); con un cassetto aperto si fa da parte */
+  .actions {
+    z-index: 30;
+  }
+
+  body.drawer-open .actions {
+    visibility: hidden !important;
+  }
+
+  .dialog-backdrop {
+    z-index: 40;
+  }
+}
+
+/* Telefono in orizzontale: il pannello sta a destra, a tutta altezza */
+@media (max-height: 520px) and (orientation: landscape) {
+  .custom {
+    top: calc(64px + env(safe-area-inset-top));
+    left: auto;
+    right: calc(8px + env(safe-area-inset-right));
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    width: 300px;
+    max-height: none;
+    padding: 12px 14px;
+    border-radius: 20px;
+    transform: translateX(16px);
+  }
+
+  .dock,
+  .toolbar {
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .dock-btn {
+    flex-direction: row;
+    gap: 8px;
+    min-height: 44px;
+  }
+
+  .tool-btn {
+    flex-direction: row;
+    gap: 6px;
+    min-height: 44px;
+  }
+
+  .catalog {
+    bottom: calc(58px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Pulsanti della vista (zoom, centra): solo icona, il nome è nel fumetto */
+.mem-btn.mem-icon {
+  padding: 6px 8px;
+}
+
+.mem-btn.mem-icon span {
+  display: none;
 }

@@ -1,9 +1,14 @@
-// Il "palco": renderer, telecamera isometrica, luci e ridimensionamento finestra.
+// Il "palco": renderer, telecamera isometrica e luci. Quanto si vede della
+// stanza (misura della finestra, zoom, spostamento) lo decide `view.ts`.
 import * as THREE from 'three';
 import { COLORS, GRID_SIZE } from './constants';
 
-/** Quanto mondo 3D si vede in verticale: più alto = stanza più piccola a schermo. */
-const VIEW_HEIGHT = GRID_SIZE * 1.45;
+/**
+ * Schermo piccolo o col dito (telefoni, tablet): ombre un po' più leggere,
+ * così il gioco resta fluido anche su schede video meno potenti.
+ */
+export const LIGHT_MODE =
+  window.matchMedia('(pointer: coarse)').matches || Math.min(window.screen.width, window.screen.height) < 600;
 
 export interface Stage {
   renderer: THREE.WebGLRenderer;
@@ -30,19 +35,7 @@ export function createStage(container: HTMLElement): Stage {
 
   addLights(scene);
 
-  const resize = () => {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    const aspect = w / h;
-    camera.left = (-VIEW_HEIGHT * aspect) / 2;
-    camera.right = (VIEW_HEIGHT * aspect) / 2;
-    camera.top = VIEW_HEIGHT / 2;
-    camera.bottom = -VIEW_HEIGHT / 2;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
-  };
-  resize();
-  window.addEventListener('resize', resize);
+  renderer.setSize(container.clientWidth, container.clientHeight);
 
   return { renderer, scene, camera };
 }
@@ -57,9 +50,10 @@ function addLights(scene: THREE.Scene): void {
   // Un po' di lato (non alle spalle della telecamera), così le ombre si vedono accanto ai mobili.
   sun.position.set(7, 9, 2.5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 6; // sfumatura dei bordi dell'ombra
-  sun.shadow.blurSamples = 16;
+  const mapSize = LIGHT_MODE ? 1024 : 2048;
+  sun.shadow.mapSize.set(mapSize, mapSize);
+  sun.shadow.radius = LIGHT_MODE ? 4 : 6; // sfumatura dei bordi dell'ombra
+  sun.shadow.blurSamples = LIGHT_MODE ? 8 : 16;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
   // La "scatola" dell'ombra abbraccia solo la stanza: ombre più nitide e dettagliate.

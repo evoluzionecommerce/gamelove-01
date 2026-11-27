@@ -1,47 +1,104 @@
-// Interazione col mouse e la tastiera: tenere un mobile "in mano" (anteprima
-// fantasma), ruotarlo, posarlo, riprenderlo, eliminarlo, colorarlo col pennello.
-// Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica di conseguenza.
+// Interazione con dito, mouse e tastiera (mobile-first: tutto si fa col dito,
+// mouse e tastiera sono comodità in più).
+// Stato normale: cursore libero. Un tocco (o clic) su un mobile lo seleziona
+// (la barra di icone accanto la disegna ui.ts, chiedendo qui dove sta:
+// `selectionAnchor`). Sul mobile selezionato: ruota, sposta, duplica, modifica
+// (pannello), riponi nel Deposito, elimina. Col mouse il mobile sotto il
+// puntatore si illumina appena (solo un aiuto: non serve mai).
+// Un mobile "in mano" (dal catalogo, dal Deposito, spostato o duplicato) è un
+// fantasma semitrasparente:
+// - col mouse segue il puntatore, clic = posa (come sempre);
+// - col dito compare in un posto libero; lo trascini (l'anteprima sta un po'
+//   sopra il dito, così si vede) e lo posi quando alzi il dito. Un tocco
+//   veloce sposta l'anteprima lì senza posarla; poi tocchi l'anteprima (o
+//   "Posa") per confermare.
+// Regola della vista: due dita = sposta e ingrandisci, sempre. Un dito
+// trascina il mobile selezionato; partendo da qualsiasi altro punto (vuoto o
+// mobile non selezionato) sposta la vista, ma solo se non hai niente in mano:
+// con un mobile in mano un dito lavora sempre su di lui. Col mouse rotella,
+// tasto centrale o spazio + trascina (o trascinando dal pavimento vuoto);
+// trascinare un mobile col mouse lo sposta.
+// Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica.
 import * as THREE from 'three';
 import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, cellToWorld } from './constants';
 import { CONTACT_SHADOW } from './furniture/kit';
 import { buildFurniture } from './furniture/builder';
-import { PRESETS, findPreset } from './furniture/presets';
+import { findPreset, presetForBase } from './furniture/presets';
 import { baseOf, cloneSpec, normalizeSpec, sameSpec, specKey } from './furniture/spec';
 import type { ColorSlotId, FurnitureSpec, StyleId } from './furniture/types';
 import { Grid, placedFootprint, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
 import { paletteCss, type PaletteId } from './palette';
 import type { Room } from './room';
 import type { RoomDoc } from './roomDoc';
+import type { View } from './view';
 
 /** Cosa sta facendo il giocatore in questo momento. */
 export type Tool =
+  /** Cursore libero (con, forse, un mobile selezionato: vedi `selectedId`). */
   | { kind: 'idle' }
   /**
-   * Un mobile in mano: com'è fatto (`spec`), da quale preset del catalogo
-   * viene (null se l'hai ripreso dalla stanza), come è ruotato e, se lo stai
-   * spostando, com'era prima di prenderlo.
+   * Un mobile in mano: com'è fatto e come è ruotato. Da dove viene: dal
+   * catalogo (`presetId`), dal Deposito (`storageIndex`), dalla stanza perché
+   * lo stai spostando (`movingFrom`, com'era prima) oppure è una copia (nessuno dei tre).
    */
-  | { kind: 'holding'; spec: FurnitureSpec; presetId: string | null; rotation: Rotation; movingFrom: PlacedItem | null }
-  | { kind: 'erase' }
+  | {
+      kind: 'holding';
+      spec: FurnitureSpec;
+      rotation: Rotation;
+      presetId: string | null;
+      storageIndex: number | null;
+      movingFrom: PlacedItem | null;
+    }
   /** Pennello: un clic su mobile, pavimento o parete lo colora con `color`. */
   | { kind: 'paint'; color: PaletteId };
+
+/** Cosa serve al pannello "Modifica" del mobile selezionato. */
+export interface EditInfo {
+  /** Opzioni che non ci stanno dove si trova il mobile, scritte "slot=valore". */
+  unfit: string[];
+  /** Vero se il mobile è diverso dalla sua voce del catalogo. */
+  customized: boolean;
+  /** Vero se "Come da catalogo" ci sta dove si trova il mobile. */
+  resetFits: boolean;
+}
 
 export interface PlacementState {
   tool: Tool['kind'];
   /** Il preset del catalogo in mano, se c'è. */
   presetId: string | null;
+  /** Il mobile del Deposito in mano (la sua posizione nella lista), se c'è. */
+  storageIndex: number | null;
   /** Com'è fatto il mobile in mano (null se non hai niente in mano). */
   held: FurnitureSpec | null;
-  /** Vero se il mobile in mano è diverso dal preset di partenza. */
-  customized: boolean;
   /** Vero se il mobile in mano era già posato e lo stiamo spostando. */
   moving: boolean;
-  /** Quale dei due colori del mobile in mano cambia la tavolozza. */
+  /** Vero se Shift+clic può posare altre copie del mobile in mano. */
+  canRepeat: boolean;
+  /** Il mobile selezionato (solo a cursore libero). */
+  selected: FurnitureSpec | null;
+  /** Pannello "Modifica" aperto sul mobile selezionato (null = chiuso). */
+  editing: EditInfo | null;
+  /** Quale dei due colori del mobile in modifica cambia la tavolozza. */
   colorSlot: ColorSlotId;
   /** Colore evidenziato nella tavolozza: quello dello slot attivo o del pennello. */
   color: PaletteId | null;
-  /** Com'esce ogni preset del catalogo (l'ultima personalizzazione). */
-  presetSpecs: Readonly<Record<string, FurnitureSpec>>;
+  /** I mobili nel Deposito, il più recente per primo. */
+  storage: readonly FurnitureSpec[];
+  /** Vero se l'ultimo comando è arrivato da un dito (o una penna): niente passaggio del mouse. */
+  touch: boolean;
+  /** "Più copie" acceso: dopo la posa resta in mano un'altra copia. */
+  repeat: boolean;
+  /** Vero se il mobile in mano si può posare dove si trova l'anteprima adesso. */
+  canPlace: boolean;
+}
+
+/** Dove disegnare la barra di icone: in pixel della finestra. */
+export interface SelectionAnchor {
+  /** Centro orizzontale del mobile. */
+  x: number;
+  /** Bordo alto e basso del mobile sullo schermo. */
+  top: number;
+  bottom: number;
 }
 
 export interface Placement {
@@ -49,28 +106,49 @@ export interface Placement {
   update(deltaSeconds: number): void;
   /** Prende in mano un preset del catalogo (se è già in mano, lo rimette giù). */
   selectPreset(id: string): void;
-  /** Pannello: cambia l'opzione di uno slot del mobile in mano. */
+  /** Prende in mano un mobile del Deposito (esce dal Deposito solo quando lo posi). */
+  takeFromStorage(index: number): void;
+
+  // Azioni sul mobile in mano (barra degli strumenti e tastiera).
+  /** Posa il mobile in mano dove si trova l'anteprima (se ci sta). */
+  placeHeldNow(): void;
+  rotateHeld(): void;
+  /** Accende o spegne "Più copie". */
+  toggleRepeat(): void;
+  /** Rimette giù quello che hai in mano, posa il pennello o deseleziona (come Esc). */
+  cancel(): void;
+
+  // Azioni sul mobile selezionato (barra di icone e tastiera).
+  rotateSelected(): void;
+  moveSelected(): void;
+  duplicateSelected(): void;
+  /** Apre o chiude il pannello "Modifica". */
+  toggleEdit(): void;
+  storeSelected(): void;
+  deleteSelected(): void;
+  deselect(): void;
+
+  // Pannello "Modifica": cambiano il mobile selezionato, dove si trova.
   setOption(slot: string, value: string): void;
-  /** Pannello: cambia lo stile del mobile in mano. */
   setStyle(style: StyleId): void;
-  /** Pannello: sceglie quale dei due colori cambia la tavolozza. */
+  /** Sceglie quale dei due colori cambia la tavolozza. */
   setColorSlot(slot: ColorSlotId): void;
-  /** Pannello: riporta il mobile in mano com'era il suo preset. */
+  /** Riporta il mobile com'è la sua voce del catalogo. */
   resetToPreset(): void;
-  /** Accende o spegne la gomma. */
-  toggleEraser(): void;
+
   /**
-   * Clic su un colore della tavolozza: con un mobile in mano lo tinge,
-   * altrimenti prende il pennello di quel colore (stesso colore = posa il pennello).
+   * Clic su un colore della tavolozza: col pannello aperto tinge il mobile in
+   * modifica, con un mobile in mano tinge il suo colore principale, altrimenti
+   * prende il pennello di quel colore (stesso colore = posa il pennello).
    */
   chooseColor(color: PaletteId): void;
   /** Prende o posa il pennello (con l'ultimo colore usato). */
   togglePaint(): void;
-  /** Avvisa quando cambia lo strumento (per aggiornare la barra e le istruzioni). */
+  /** Avvisa quando cambia lo strumento, la selezione o il Deposito. */
   onChange(listener: (state: PlacementState) => void): void;
   /**
-   * Avvisa dopo ogni azione che può aver cambiato la stanza (posa, spostamento,
-   * eliminazione, colore). Serve al salvataggio e all'annulla/ripeti.
+   * Avvisa dopo ogni azione che può aver cambiato la stanza o il Deposito.
+   * Serve al salvataggio e all'annulla/ripeti.
    */
   onRoomChange(listener: () => void): void;
   /**
@@ -81,23 +159,28 @@ export interface Placement {
   applyDoc(doc: RoomDoc): void;
   /** Se stai spostando un mobile, lo rimette al suo posto. Restituisce true se l'ha fatto. */
   putBackMoving(): boolean;
+  /** Dove sta sullo schermo il mobile selezionato (null se non c'è o non si vede). */
+  selectionAnchor(): SelectionAnchor | null;
 }
 
-interface Anim {
-  object: THREE.Object3D;
-  elapsed: number;
-  kind: 'pop' | 'vanish' | 'bump';
-}
+type Anim =
+  | { kind: 'pop' | 'vanish' | 'bump'; object: THREE.Object3D; elapsed: number }
+  /** Scivola e gira da una posa all'altra (rotazione sul posto). */
+  | { kind: 'slide'; object: THREE.Object3D; elapsed: number; from: THREE.Vector3; to: THREE.Vector3; fromAngle: number; toAngle: number }
+  /** "No" con la testa: non c'è spazio per ruotare. */
+  | { kind: 'nope'; object: THREE.Object3D; elapsed: number; angle: number };
 
 const VANISH_DURATION = 0.16;
+const SLIDE_DURATION = 0.22;
+const NOPE_DURATION = 0.3;
 /** Saltello del mobile in mano quando scatta di cella o ruota. */
 const GHOST_HOP_DURATION = 0.16;
 const GHOST_HOP_HEIGHT = 0.12;
-/** Piccolo "saltello" quando un mobile cambia colore. */
+/** Piccolo "saltello" quando un mobile cambia colore o forma. */
 const BUMP_DURATION = 0.24;
-/** Colori dell'evidenziazione al passaggio del mouse (si sommano al colore del mobile). */
-const HOVER_GLOW = 0x4a4028;
-const ERASE_GLOW = 0x9a2020;
+/** Luce leggera al passaggio del mouse; un po' più forte sul mobile selezionato. */
+const HOVER_GLOW = 0x262014;
+const SELECT_GLOW = 0x4a4028;
 /** Bagliore leggero su pavimento e pareti quando ci passa sopra il pennello. */
 const SURFACE_GLOW = 0x2a2418;
 
@@ -107,15 +190,16 @@ export function createPlacement(opts: {
   canvas: HTMLCanvasElement;
   room: Room;
   grid: Grid;
+  view: View;
 }): Placement {
-  const { scene, camera, canvas, room, grid } = opts;
+  const { scene, camera, canvas, room, grid, view } = opts;
   const floor = room.floor;
 
   const itemsGroup = new THREE.Group();
   itemsGroup.name = 'items';
   scene.add(itemsGroup);
 
-  /** Riquadri colorati sotto il fantasma, uno per cella. */
+  /** Riquadri colorati sotto il fantasma o sotto il mobile selezionato, uno per cella. */
   const tiles = new THREE.Group();
   tiles.name = 'footprint';
   scene.add(tiles);
@@ -129,6 +213,10 @@ export function createPlacement(opts: {
   const roomListeners: (() => void)[] = [];
 
   let tool: Tool = { kind: 'idle' };
+  /** Il mobile selezionato (ha senso solo a cursore libero). */
+  let selectedId: number | null = null;
+  /** Pannello "Modifica" aperto sul mobile selezionato. */
+  let editing = false;
   let ghost: THREE.Group | null = null;
   /** Firma del mobile da cui è stato costruito il fantasma (per riusarlo). */
   let ghostKey: string | null = null;
@@ -140,33 +228,78 @@ export function createPlacement(opts: {
   let ghostHop = -1;
   /** Ultima posizione del mouse sul canvas (null = mouse fuori). */
   let lastPointer: { x: number; y: number } | null = null;
-  /** Mobile posato sotto il mouse (quando non abbiamo niente in mano). */
+  /** Mobile posato sotto il mouse. */
   let hoveredItemId: number | null = null;
   /** Pavimento o parete sotto il pennello. */
   let hoveredSurface: Surface | null = null;
-  /** Ultima personalizzazione di ogni preset del catalogo (dura finché la pagina è aperta). */
-  const presetSpecs: Record<string, FurnitureSpec> = Object.fromEntries(PRESETS.map((p) => [p.id, cloneSpec(p.spec)]));
-  /** Quale colore del mobile in mano cambia la tavolozza. */
+  /** Quale colore del mobile in modifica cambia la tavolozza. */
   let colorSlot: ColorSlotId = 'fabric';
   /** Ultimo colore usato col pennello. */
   let brushColor: PaletteId = 'pesca';
   /** Dove il fantasma si poserebbe adesso, se il clic fosse valido. */
   let target: { origin: Cell; cells: Cell[]; valid: boolean } | null = null;
+  /**
+   * La cella d'origine dell'anteprima del mobile in mano. Col dito la decidono
+   * trascinamento e tocchi; col mouse segue il puntatore e resta dov'era
+   * quando il puntatore esce (per esempio sulla barra degli strumenti).
+   */
+  let holdOrigin: Cell | null = null;
+  /** Col mouse, trascinando un mobile: distanza (in celle) tra il puntatore e il centro del mobile. */
+  const grab = { x: 0, z: 0 };
+  /** Vero se l'ultimo comando è arrivato da un dito o da una penna. */
+  let inputTouch = false;
+  /** "Più copie" acceso. */
+  let repeat = false;
+  let lastCanPlace = false;
 
   // ---------- Stato e notifiche ----------
 
+  function selectedItem(): PlacedItem | undefined {
+    return tool.kind === 'idle' && selectedId !== null ? grid.getItem(selectedId) : undefined;
+  }
+
+  function editInfo(item: PlacedItem): EditInfo {
+    const base = baseOf(item.spec);
+    const unfit: string[] = [];
+    for (const slot of base.slots) {
+      for (const o of slot.options) {
+        const spec = normalizeSpec({ ...item.spec, options: { ...item.spec.options, [slot.id]: o.id } });
+        if (spec && !fitsInPlace(item, spec)) unfit.push(`${slot.id}=${o.id}`);
+      }
+    }
+    const preset = presetForBase(item.spec.base);
+    return {
+      unfit,
+      customized: !!preset && !sameSpec(preset.spec, item.spec),
+      resetFits: !!preset && fitsInPlace(item, preset.spec),
+    };
+  }
+
   function currentState(): PlacementState {
     const held = tool.kind === 'holding' ? tool : null;
-    const preset = held?.presetId ? findPreset(held.presetId) : undefined;
+    const sel = selectedItem();
+    const editingSpec = sel && editing ? sel.spec : null;
     return {
       tool: tool.kind,
       presetId: held?.presetId ?? null,
+      storageIndex: held?.storageIndex ?? null,
       held: held ? cloneSpec(held.spec) : null,
-      customized: !!preset && !!held && !sameSpec(preset.spec, held.spec),
       moving: !!held?.movingFrom,
+      canRepeat: !!held && !held.movingFrom && held.storageIndex === null,
+      selected: sel ? cloneSpec(sel.spec) : null,
+      editing: sel && editing ? editInfo(sel) : null,
       colorSlot,
-      color: held ? held.spec.colors[colorSlot] : tool.kind === 'paint' ? tool.color : null,
-      presetSpecs: { ...presetSpecs },
+      color: editingSpec
+        ? editingSpec.colors[colorSlot]
+        : held
+          ? held.spec.colors[baseOf(held.spec).colorSlots[0].id]
+          : tool.kind === 'paint'
+            ? tool.color
+            : null,
+      storage: grid.storedItems(),
+      touch: inputTouch,
+      repeat: !!held && repeat,
+      canPlace: !!held && !!target?.valid,
     };
   }
 
@@ -181,29 +314,85 @@ export function createPlacement(opts: {
 
   function setTool(next: Tool): void {
     tool = next;
-    setHovered(null);
+    if (next.kind !== 'idle') {
+      selectedId = null;
+      editing = false;
+    }
+    hoveredItemId = null;
     setHoveredSurface(null);
+    refresh();
+    emit();
+  }
+
+  /** Seleziona un mobile (null = nessuno). Il pannello resta aperto se c'era, sul nuovo mobile. */
+  function select(id: number | null): void {
+    if (id === null) editing = false;
+    if (selectedId === id) return;
+    selectedId = id;
+    const item = id !== null ? grid.getItem(id) : undefined;
+    if (item) fixColorSlot(item.spec);
     refresh();
     emit();
   }
 
   // ---------- Mouse -> mondo ----------
 
+  function setRayAt(x: number, y: number): void {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((x - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((y - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+  }
+
   function setPointerRay(): boolean {
     if (!lastPointer) return false;
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = ((lastPointer.x - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((lastPointer.y - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
+    setRayAt(lastPointer.x, lastPointer.y);
     return true;
   }
 
-  /** Punto del pavimento (anche fuori dalla stanza) sotto il mouse, in "unità cella". */
-  function groundPointInCells(): { x: number; z: number } | null {
-    if (!setPointerRay()) return null;
+  /** Punto del pavimento (anche fuori dalla stanza) sotto un punto dello schermo, in "unità cella". */
+  function groundPointAt(x: number, y: number): { x: number; z: number } | null {
+    setRayAt(x, y);
     const hit = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
     if (!hit) return null;
     return { x: (hit.x + ROOM_HALF) / CELL_SIZE, z: (hit.z + ROOM_HALF) / CELL_SIZE };
+  }
+
+  /** Punto del pavimento sotto il mouse. */
+  function groundPointInCells(): { x: number; z: number } | null {
+    return lastPointer ? groundPointAt(lastPointer.x, lastPointer.y) : null;
+  }
+
+  /** Vero se il punto dello schermo tocca l'anteprima del mobile in mano (il modello o le sue celle). */
+  function touchesGhost(x: number, y: number): boolean {
+    if (!ghost || !ghost.visible || !target) return false;
+    setRayAt(x, y);
+    if (raycaster.intersectObject(ghost, true).length > 0) return true;
+    const p = groundPointAt(x, y);
+    if (!p) return false;
+    const cx = Math.floor(p.x);
+    const cz = Math.floor(p.z);
+    return target.cells.some((c) => c.x === cx && c.z === cz);
+  }
+
+  /**
+   * Il posto libero più vicino a `start` dove il mobile ci sta (per l'anteprima
+   * col dito, che non ha un puntatore da seguire). Se non c'è, resta `start`.
+   */
+  function freeSpotNear(spec: FurnitureSpec, rotation: Rotation, start: Cell): Cell {
+    let best: Cell | null = null;
+    let bestDist = Infinity;
+    for (let x = -3; x <= GRID_SIZE; x++) {
+      for (let z = -3; z <= GRID_SIZE; z++) {
+        const dist = (x - start.x) ** 2 + (z - start.z) ** 2;
+        if (dist >= bestDist) continue;
+        if (grid.canPlace(placedFootprint(spec, rotation, { x, z }).cells)) {
+          best = { x, z };
+          bestDist = dist;
+        }
+      }
+    }
+    return best ?? start;
   }
 
   /** Il mobile posato sotto il mouse, se c'è (il pavimento lo "copre" se sta davanti). */
@@ -282,16 +471,16 @@ export function createPlacement(opts: {
     });
   }
 
-  function setHovered(id: number | null): void {
-    if (hoveredItemId === id) return;
-    if (hoveredItemId !== null) {
-      const old = meshes.get(hoveredItemId);
-      if (old) setGlow(old, 0);
-    }
-    hoveredItemId = id;
-    if (id !== null) {
-      const mesh = meshes.get(id);
-      if (mesh) setGlow(mesh, tool.kind === 'erase' ? ERASE_GLOW : HOVER_GLOW);
+  /** Accende la luce giusta su ogni mobile: selezionato, sotto il mouse o niente. */
+  function applyGlows(): void {
+    for (const [id, mesh] of meshes) {
+      let glow = 0;
+      if (tool.kind === 'idle' && id === selectedId) glow = SELECT_GLOW;
+      else if (id === hoveredItemId) glow = tool.kind === 'paint' ? SELECT_GLOW : HOVER_GLOW;
+      if (mesh.userData.glow !== glow) {
+        setGlow(mesh, glow);
+        mesh.userData.glow = glow;
+      }
     }
   }
 
@@ -327,7 +516,7 @@ export function createPlacement(opts: {
     ghost.visible = false;
     ghostKey = key;
     if (hadGhost && keep) {
-      // Stesso mobile appena personalizzato: riparte da dove era, con un saltello.
+      // Stesso mobile appena ritinto: riparte da dove era, con un saltello.
       ghost.position.copy(keep.position);
       ghost.rotation.y = keep.angle;
       ghost.visible = true;
@@ -352,9 +541,7 @@ export function createPlacement(opts: {
 
   /** Dà al fantasma la nuova meta; se cambia cella o rotazione fa un saltello. */
   function moveGhostTo(g: THREE.Group, position: THREE.Vector3, angle: number): void {
-    // Si ruota sempre per la via breve (es. da 270° a 0° fa un quarto di giro, non tre).
-    const turns = Math.round((g.rotation.y - angle) / (Math.PI * 2));
-    const goalAngle = angle + turns * Math.PI * 2;
+    const goalAngle = nearestAngle(g.rotation.y, angle);
     const changed = !ghostGoal.position.equals(position) || Math.abs(ghostGoal.angle - goalAngle) > 1e-6;
     ghostGoal.position.copy(position);
     ghostGoal.angle = goalAngle;
@@ -368,7 +555,7 @@ export function createPlacement(opts: {
     g.visible = true;
   }
 
-  function showTiles(cells: Cell[], valid: boolean): void {
+  function showTiles(cells: Cell[], color: number, opacity: number): void {
     while (tiles.children.length < cells.length) tiles.add(createTile());
     tiles.children.forEach((tile, i) => {
       const cell = cells[i];
@@ -377,7 +564,8 @@ export function createPlacement(opts: {
       const pos = cellToWorld(cell.x, cell.z);
       tile.position.set(pos.x, tile.position.y, pos.z);
       const mat = (tile as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      mat.color.setHex(valid ? COLORS.highlightFree : COLORS.highlightBusy);
+      mat.color.setHex(color);
+      mat.opacity = opacity;
     });
     tiles.visible = true;
   }
@@ -389,25 +577,26 @@ export function createPlacement(opts: {
       if (ghost) ghost.visible = false;
       tiles.visible = false;
       const t = paintTargetUnderPointer();
-      setHovered(t && 'item' in t ? t.item : null);
+      hoveredItemId = t && 'item' in t ? t.item : null;
+      applyGlows();
       setHoveredSurface(t && 'surface' in t ? t.surface : null);
       canvas.style.cursor = t ? brushCursor(tool.color) : 'default';
       return;
     }
     setHoveredSurface(null);
     if (tool.kind === 'holding') {
-      setHovered(null);
+      hoveredItemId = null;
+      applyGlows();
       const g = ensureGhost(tool.spec);
-      const p = groundPointInCells();
       const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
-      // Il centro dell'impronta segue il mouse e "scatta" sulle celle. Se il
-      // mouse è fuori (per esempio sul pannello) e stai spostando un mobile,
-      // l'anteprima resta al suo posto di prima: vedi le modifiche lì.
-      const origin = p
-        ? { x: Math.round(p.x - w / 2), z: Math.round(p.z - d / 2) }
-        : tool.movingFrom
-          ? { ...tool.movingFrom.origin }
-          : null;
+      // Col mouse il centro dell'impronta segue il puntatore e "scatta" sulle
+      // celle; se il puntatore esce, l'anteprima resta dov'era. Col dito la
+      // posizione la decidono trascinamento e tocchi (vedi gli eventi).
+      if (!inputTouch) {
+        const p = groundPointInCells();
+        if (p) holdOrigin = { x: Math.round(p.x + grab.x - w / 2), z: Math.round(p.z + grab.z - d / 2) };
+      }
+      const origin = holdOrigin;
       const tooFar =
         !origin ||
         origin.x + w < -2 ||
@@ -419,6 +608,7 @@ export function createPlacement(opts: {
         ghostSnap = true;
         tiles.visible = false;
         canvas.style.cursor = 'default';
+        notifyCanPlace();
         return;
       }
       const { cells } = placedFootprint(tool.spec, tool.rotation, origin);
@@ -426,23 +616,44 @@ export function createPlacement(opts: {
       target = { origin, cells, valid };
       moveGhostTo(g, footprintCenter(origin, w, d), (-Math.PI / 2) * tool.rotation);
       tintGhost(valid);
-      showTiles(cells, valid);
+      showTiles(cells, valid ? COLORS.highlightFree : COLORS.highlightBusy, 0.6);
       canvas.style.cursor = valid ? 'pointer' : 'not-allowed';
+      notifyCanPlace();
       return;
     }
 
-    // Niente in mano: si evidenzia il mobile sotto il mouse.
+    // Cursore libero: si illumina il mobile sotto il mouse; sotto quello
+    // selezionato si vedono le sue celle.
     if (ghost) ghost.visible = false;
-    tiles.visible = false;
-    const id = itemUnderPointer();
-    setHovered(id);
-    if (id === null) canvas.style.cursor = 'default';
-    else canvas.style.cursor = tool.kind === 'erase' ? 'pointer' : 'grab';
+    hoveredItemId = itemUnderPointer();
+    applyGlows();
+    const sel = selectedItem();
+    if (sel) showTiles(sel.cells, COLORS.highlightFree, 0.45);
+    else tiles.visible = false;
+    canvas.style.cursor = hoveredItemId !== null ? 'pointer' : 'default';
+  }
+
+  /** La barra degli strumenti accende "Posa" solo se il mobile ci sta: avvisa quando cambia. */
+  function notifyCanPlace(): void {
+    const now = tool.kind === 'holding' && !!target?.valid;
+    if (now === lastCanPlace) return;
+    lastCanPlace = now;
+    emit();
   }
 
   // ---------- Azioni ----------
 
-  function placeHeld(): void {
+  /** Vero se il mobile `item`, fatto come `spec`, ci sta dove si trova adesso. */
+  function fitsInPlace(item: PlacedItem, spec: FurnitureSpec): boolean {
+    return grid.canPlaceIgnoring(placedFootprint(spec, item.rotation, item.origin).cells, item.id);
+  }
+
+  /**
+   * Posa il mobile in mano. Di solito poi si torna al cursore libero con il
+   * mobile appena posato selezionato; con Shift (`repeat`) si resta con una
+   * copia in mano (solo dal catalogo o per le copie).
+   */
+  function placeHeld(repeat: boolean): void {
     if (tool.kind !== 'holding' || !target || !target.valid) return;
     const item = grid.place({
       spec: tool.spec,
@@ -451,39 +662,136 @@ export function createPlacement(opts: {
       cells: target.cells,
     });
     if (!item) return;
+    if (tool.storageIndex !== null) grid.takeStored(tool.storageIndex);
     addItemMesh(item);
     roomChanged();
-    // Dopo uno spostamento si torna a mani libere; dal catalogo si può
-    // continuare a posare lo stesso mobile.
-    if (tool.movingFrom) setTool({ kind: 'idle' });
-    else refresh();
+    if (repeat && !tool.movingFrom && tool.storageIndex === null) {
+      // Col dito l'anteprima della copia dopo si sposta nel posto libero più vicino.
+      if (inputTouch) {
+        holdOrigin = freeSpotNear(tool.spec, tool.rotation, target.origin);
+        ghostSnap = true;
+      }
+      refresh();
+      return;
+    }
+    setTool({ kind: 'idle' });
+    select(item.id);
   }
 
-  /** Esc: rimette giù quello che hai in mano (se lo stavi spostando, torna al suo posto). */
+  /** Esc (o clic destro): rimette giù quello che hai in mano, posa il pennello o deseleziona. */
   function cancel(): void {
     if (tool.kind === 'holding' && tool.movingFrom) {
       const { id: _old, ...spec } = tool.movingFrom;
       const item = grid.place(spec);
-      if (item) addItemMesh(item);
+      if (item) addItemMesh(item, 'bump');
       roomChanged();
+      setTool({ kind: 'idle' });
+      if (item) select(item.id);
+      return;
     }
     if (tool.kind !== 'idle') setTool({ kind: 'idle' });
+    else select(null);
   }
 
-  function pickUp(id: number): void {
-    const item = grid.remove(id);
+  /** Prende in mano un mobile (non ancora posato): toglie la selezione. */
+  function hold(
+    spec: FurnitureSpec,
+    rotation: Rotation,
+    from: Partial<Pick<Extract<Tool, { kind: 'holding' }>, 'presetId' | 'storageIndex' | 'movingFrom'>>,
+    near?: Cell,
+  ): void {
+    repeat = false;
+    grab.x = 0;
+    grab.z = 0;
+    // Dove compare l'anteprima: dov'era il mobile (Sposta); col dito, che non
+    // ha un puntatore da seguire, nel posto libero più vicino al centro della
+    // stanza (o al mobile copiato); col mouse appena il puntatore entra.
+    holdOrigin = from.movingFrom
+      ? { ...from.movingFrom.origin }
+      : inputTouch
+        ? freeSpotNear(spec, rotation, near ?? { x: Math.floor(GRID_SIZE / 2) - 1, z: Math.floor(GRID_SIZE / 2) - 1 })
+        : null;
+    ghostSnap = true;
+    setTool({
+      kind: 'holding',
+      spec: cloneSpec(spec),
+      rotation,
+      presetId: from.presetId ?? null,
+      storageIndex: from.storageIndex ?? null,
+      movingFrom: from.movingFrom ?? null,
+    });
+  }
+
+  function rotateSelected(): void {
+    const item = selectedItem();
     if (!item) return;
-    removeItemMesh(id, false);
-    holdSpec(item.spec);
-    setTool({ kind: 'holding', spec: cloneSpec(item.spec), presetId: null, rotation: item.rotation, movingFrom: item });
+    const mesh = meshes.get(item.id);
+    const rotation = ((item.rotation + 1) % 4) as Rotation;
+    const old = placedFootprint(item.spec, item.rotation, item.origin);
+    const next = placedFootprint(item.spec, rotation, { x: 0, z: 0 });
+    // Si prova a girarlo intorno al suo centro; se non c'è spazio, tenendo
+    // ferma la cella d'origine; se ancora niente, fa "no" con la testa.
+    const cx = item.origin.x + old.w / 2;
+    const cz = item.origin.z + old.d / 2;
+    const candidates: Cell[] = [
+      { x: Math.round(cx - next.w / 2), z: Math.round(cz - next.d / 2) },
+      { x: Math.floor(cx - next.w / 2), z: Math.floor(cz - next.d / 2) },
+      { x: Math.ceil(cx - next.w / 2), z: Math.ceil(cz - next.d / 2) },
+      { ...item.origin },
+    ];
+    for (const origin of candidates) {
+      const moved = grid.moveItem(item.id, origin, rotation);
+      if (!moved) continue;
+      if (mesh) {
+        const to = footprintCenter(origin, next.w, next.d);
+        const toAngle = nearestAngle(mesh.rotation.y, (-Math.PI / 2) * rotation);
+        anims.push({ kind: 'slide', object: mesh, elapsed: 0, from: mesh.position.clone(), to, fromAngle: mesh.rotation.y, toAngle });
+      }
+      roomChanged();
+      refresh();
+      emit();
+      return;
+    }
+    if (mesh) anims.push({ kind: 'nope', object: mesh, elapsed: 0, angle: (-Math.PI / 2) * item.rotation });
   }
 
-  function erase(id: number): void {
-    if (!grid.remove(id)) return;
-    if (hoveredItemId === id) hoveredItemId = null;
-    removeItemMesh(id, true);
+  function moveSelected(): void {
+    const item = selectedItem();
+    if (!item) return;
+    grid.remove(item.id);
+    removeItemMesh(item.id, false);
+    hold(item.spec, item.rotation, { movingFrom: item });
+  }
+
+  function duplicateSelected(): void {
+    const item = selectedItem();
+    if (!item) return;
+    hold(item.spec, item.rotation, {}, item.origin);
+  }
+
+  function storeSelected(): void {
+    const item = selectedItem();
+    if (!item) return;
+    grid.remove(item.id);
+    grid.store(item.spec);
+    removeItemMesh(item.id, true);
+    selectedId = null;
+    editing = false;
     roomChanged();
     refresh();
+    emit();
+  }
+
+  function deleteSelected(): void {
+    const item = selectedItem();
+    if (!item) return;
+    grid.remove(item.id);
+    removeItemMesh(item.id, true);
+    selectedId = null;
+    editing = false;
+    roomChanged();
+    refresh();
+    emit();
   }
 
   /** Pennello su un mobile posato: cambia il suo colore principale con un saltello. */
@@ -496,7 +804,6 @@ export function createPlacement(opts: {
     spec.colors[slot] = color;
     const item = grid.updateSpec(id, spec);
     if (!item) return;
-    setHovered(null);
     removeItemMesh(id, false);
     addItemMesh(item, 'bump');
     roomChanged();
@@ -511,11 +818,16 @@ export function createPlacement(opts: {
   }
 
   function applyDoc(doc: RoomDoc): void {
-    // Un mobile che stavi spostando non rientra: la stanza viene comunque sostituita.
-    const wasMoving = tool.kind === 'holding' && tool.movingFrom !== null;
-    if (wasMoving) tool = { kind: 'idle' };
-    setHovered(null);
+    // Un mobile che stavi spostando, o che avevi preso dal Deposito, non
+    // rientra: la stanza (e il Deposito) vengono comunque sostituiti.
+    const dropHeld = tool.kind === 'holding' && (tool.movingFrom !== null || tool.storageIndex !== null);
+    if (dropHeld) tool = { kind: 'idle' };
+    hoveredItemId = null;
     setHoveredSurface(null);
+    // La selezione sopravvive se il mobile è ancora lì (stessa base, posto e rotazione).
+    const sel = selectedItem();
+    const selKey = sel ? itemKey(sel) : null;
+    selectedId = null;
 
     // I mobili di adesso, riconosciuti da tipo + posizione + rotazione.
     const before = new Map<string, PlacedItem>();
@@ -523,6 +835,7 @@ export function createPlacement(opts: {
 
     for (const item of grid.loadDoc(doc)) {
       const key = itemKey(item);
+      if (key === selKey) selectedId = item.id;
       const old = before.get(key);
       const mesh = old ? meshes.get(old.id) : undefined;
       if (!old || !mesh) {
@@ -542,95 +855,397 @@ export function createPlacement(opts: {
       }
     }
     for (const old of before.values()) removeItemMesh(old.id, true);
+    if (selectedId === null) editing = false;
 
     for (const surface of ['floor', 'wallLeft', 'wallRight'] as const) {
       room.setColor(surface, grid.surfaceColor(surface));
     }
 
-    if (wasMoving) setTool({ kind: 'idle' });
-    else refresh();
+    if (dropHeld) setTool({ kind: 'idle' });
+    else {
+      refresh();
+      emit();
+    }
   }
 
   /** Ogni base sceglie i suoi slot colore: se quello attivo non c'è, si torna al primo. */
-  function holdSpec(spec: FurnitureSpec): void {
+  function fixColorSlot(spec: FurnitureSpec): void {
     const slots = baseOf(spec).colorSlots;
     if (!slots.some((c) => c.id === colorSlot)) colorSlot = slots[0].id;
   }
 
   /**
-   * Cambia il mobile in mano (dal pannello o dalla tavolozza). Le scelte
-   * vengono ricontrollate (compatibilità tra opzioni) e, se viene dal
-   * catalogo, il catalogo se lo ricorda per la prossima volta.
+   * Cambia il mobile in modifica dove si trova (dal pannello o dalla
+   * tavolozza). Le scelte vengono ricontrollate (compatibilità tra opzioni);
+   * se la nuova forma non ci sta, non succede niente (il pannello spegne
+   * apposta quelle opzioni).
    */
-  function editHeld(change: (spec: FurnitureSpec) => void): void {
-    if (tool.kind !== 'holding') return;
-    const draft = cloneSpec(tool.spec);
+  function editSelected(change: (spec: FurnitureSpec) => void): void {
+    const item = selectedItem();
+    if (!item || !editing) return;
+    const draft = cloneSpec(item.spec);
     change(draft);
     const spec = normalizeSpec(draft);
-    if (!spec || sameSpec(spec, tool.spec)) return;
-    tool = { ...tool, spec };
-    holdSpec(spec);
-    if (tool.presetId) presetSpecs[tool.presetId] = cloneSpec(spec);
+    if (!spec || sameSpec(spec, item.spec)) return;
+    const updated = grid.updateSpec(item.id, spec);
+    if (!updated) return;
+    fixColorSlot(spec);
+    removeItemMesh(item.id, false);
+    addItemMesh(updated, 'bump');
+    roomChanged();
     refresh();
     emit();
   }
 
-  function rotate(): void {
+  /** Ruota il mobile in mano (l'anteprima gira intorno al suo centro). */
+  function rotateHeld(): void {
     if (tool.kind !== 'holding') return;
-    tool = { ...tool, rotation: ((tool.rotation + 1) % 4) as Rotation };
+    const rotation = ((tool.rotation + 1) % 4) as Rotation;
+    if (holdOrigin) {
+      const old = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
+      const next = placedFootprint(tool.spec, rotation, { x: 0, z: 0 });
+      holdOrigin = {
+        x: Math.round(holdOrigin.x + old.w / 2 - next.w / 2),
+        z: Math.round(holdOrigin.z + old.d / 2 - next.d / 2),
+      };
+    }
+    tool = { ...tool, rotation };
     refresh();
   }
 
-  // ---------- Eventi ----------
+  // ---------- Eventi: dito, mouse, gesti della vista ----------
 
-  canvas.addEventListener('pointermove', (event) => {
-    lastPointer = { x: event.clientX, y: event.clientY };
+  /** Quanto deve muoversi il dito (o il mouse) perché un tocco diventi un trascinamento. */
+  const DRAG_THRESHOLD = { touch: 10, mouse: 5 };
+  /** Col dito l'anteprima sta tanto più in alto del dito, così il dito non la copre. */
+  const TOUCH_LIFT = 80;
+
+  /** Le dita (o il mouse) appoggiate sul canvas adesso. */
+  const pointers = new Map<number, { x: number; y: number }>();
+  type Gesture =
+    | { kind: 'none' }
+    /** Un dito (o il mouse) giù, non ancora mosso: può diventare un tocco o un trascinamento. */
+    | { kind: 'press'; id: number; x: number; y: number; touch: boolean; onSelected: boolean }
+    /** Trascini il mobile in mano. */
+    | { kind: 'drag'; id: number; touch: boolean }
+    /** Sposti la vista con un dito o col mouse. */
+    | { kind: 'pan'; id: number; x: number; y: number }
+    /** Due dita: sposti e ingrandisci la vista. */
+    | { kind: 'pinch'; dist: number; mid: { x: number; y: number } }
+    /** Dopo le due dita: si aspetta che tutte le dita si alzino. */
+    | { kind: 'wait' };
+  let gesture: Gesture = { kind: 'none' };
+  /** Spazio tenuto premuto: col mouse trascini la vista. */
+  let spaceHeld = false;
+
+  function setInputTouch(touch: boolean): void {
+    if (inputTouch === touch) return;
+    inputTouch = touch;
+    if (touch) {
+      // Col dito non c'è passaggio del mouse: niente evidenziazioni "in sospeso".
+      lastPointer = null;
+      refresh();
+    }
+    emit();
+  }
+
+  /** Due dita: distanza e punto di mezzo. */
+  function pinchInfo(): { dist: number; mid: { x: number; y: number } } {
+    const [a, b] = [...pointers.values()];
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+  }
+
+  /** Il dito trascina l'anteprima: il suo centro va un po' sopra il dito. */
+  function dragGhostTo(x: number, y: number): void {
+    if (tool.kind !== 'holding') return;
+    const p = groundPointAt(x, y - TOUCH_LIFT);
+    if (!p) return;
+    const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
+    holdOrigin = { x: Math.round(p.x - w / 2), z: Math.round(p.z - d / 2) };
     refresh();
+  }
+
+  /** Un tocco veloce del dito (senza trascinare). */
+  function tap(x: number, y: number): void {
+    if (tool.kind === 'holding') {
+      // Sull'anteprima = posa; altrove = l'anteprima va lì (si conferma dopo).
+      if (touchesGhost(x, y)) {
+        placeHeld(repeat);
+        return;
+      }
+      const p = groundPointAt(x, y);
+      if (!p) return;
+      const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
+      holdOrigin = { x: Math.round(p.x - w / 2), z: Math.round(p.z - d / 2) };
+      refresh();
+      return;
+    }
+    lastPointer = { x, y };
+    refresh();
+    if (tool.kind === 'paint') {
+      const color = tool.color;
+      if (hoveredItemId !== null) paintItem(hoveredItemId, color);
+      else if (hoveredSurface) paintSurface(hoveredSurface, color);
+    } else {
+      select(hoveredItemId); // tocco sul vuoto = deseleziona
+    }
+  }
+
+  // Anche un tocco sull'interfaccia (catalogo, barre) dice se si sta usando il dito:
+  // così un mobile preso dal catalogo col dito compare già in un posto libero.
+  window.addEventListener('pointerdown', (event) => setInputTouch(event.pointerType !== 'mouse'), true);
+
+  canvas.addEventListener('pointerdown', (event) => {
+    const touch = event.pointerType !== 'mouse';
+    setInputTouch(touch);
+    try {
+      canvas.setPointerCapture(event.pointerId); // il dito resta "nostro" anche se esce dal canvas
+    } catch {
+      /* puntatore già sparito: niente di grave */
+    }
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    // Due dita: sempre la vista. Quello che faceva il primo dito si ferma lì
+    // (un mobile trascinato resta dov'è, ancora in mano).
+    if (pointers.size >= 2) {
+      if (pointers.size === 2) gesture = { kind: 'pinch', ...pinchInfo() };
+      lastPointer = null;
+      refresh();
+      return;
+    }
+
+    if (!touch) {
+      lastPointer = { x: event.clientX, y: event.clientY };
+      // Tasto centrale, oppure spazio + tasto sinistro: si trascina la vista.
+      if (event.button === 1 || (event.button === 0 && spaceHeld)) {
+        event.preventDefault();
+        gesture = { kind: 'pan', id: event.pointerId, x: event.clientX, y: event.clientY };
+        return;
+      }
+      refresh();
+      if (event.button === 2) {
+        cancel();
+        return;
+      }
+      if (event.button !== 0) return;
+      // Il mouse agisce subito, come sempre.
+      if (tool.kind === 'paint') {
+        const color = tool.color;
+        if (hoveredItemId !== null) paintItem(hoveredItemId, color);
+        else if (hoveredSurface) paintSurface(hoveredSurface, color);
+      } else if (tool.kind === 'holding') {
+        placeHeld(event.shiftKey || repeat);
+        return;
+      }
+      // Col mouse si può trascinare subito qualsiasi mobile (il clic lo seleziona).
+      if (tool.kind === 'idle') select(hoveredItemId); // clic sul pavimento vuoto = deseleziona
+      const onSelected = tool.kind === 'idle' && hoveredItemId !== null;
+      gesture = { kind: 'press', id: event.pointerId, x: event.clientX, y: event.clientY, touch: false, onSelected };
+      return;
+    }
+
+    // Dito: si decide quando si alza (tocco) o quando si muove (trascinamento).
+    // Intanto si illumina quello che sta sotto, come conferma.
+    let onSelected = false;
+    if (tool.kind !== 'holding') {
+      lastPointer = { x: event.clientX, y: event.clientY };
+      refresh();
+      onSelected = tool.kind === 'idle' && hoveredItemId !== null && hoveredItemId === selectedId;
+    }
+    gesture = { kind: 'press', id: event.pointerId, x: event.clientX, y: event.clientY, touch: true, onSelected };
   });
 
-  canvas.addEventListener('pointerleave', () => {
+  canvas.addEventListener('pointermove', (event) => {
+    const touch = event.pointerType !== 'mouse';
+    if (!touch && pointers.size === 0) setInputTouch(false);
+    const known = pointers.get(event.pointerId);
+    if (known) {
+      known.x = event.clientX;
+      known.y = event.clientY;
+    }
+
+    if (gesture.kind === 'pinch') {
+      if (pointers.size < 2) return;
+      const now = pinchInfo();
+      const rect = canvas.getBoundingClientRect();
+      if (gesture.dist > 0 && now.dist > 0) view.zoomAt(now.mid.x - rect.left, now.mid.y - rect.top, now.dist / gesture.dist);
+      view.panBy(now.mid.x - gesture.mid.x, now.mid.y - gesture.mid.y);
+      gesture = { kind: 'pinch', ...now };
+      return;
+    }
+    if (gesture.kind === 'wait') return;
+    if (gesture.kind === 'pan' && gesture.id === event.pointerId) {
+      view.panBy(event.clientX - gesture.x, event.clientY - gesture.y);
+      gesture = { ...gesture, x: event.clientX, y: event.clientY };
+      return;
+    }
+
+    if (gesture.kind === 'press' && gesture.id === event.pointerId) {
+      const far = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > DRAG_THRESHOLD[gesture.touch ? 'touch' : 'mouse'];
+      if (far) {
+        const start = gesture;
+        if (tool.kind === 'holding' && start.touch) {
+          gesture = { kind: 'drag', id: start.id, touch: true };
+        } else if (tool.kind === 'idle' && start.onSelected) {
+          // Trascini il mobile selezionato: lo prendi in mano e lo porti.
+          const item = selectedItem();
+          if (item && !start.touch) {
+            const p = groundPointAt(start.x, start.y);
+            const { w, d } = placedFootprint(item.spec, item.rotation, item.origin);
+            if (p) {
+              grab.x = item.origin.x + w / 2 - p.x;
+              grab.z = item.origin.z + d / 2 - p.z;
+            }
+          }
+          const savedGrab = { ...grab };
+          moveSelected();
+          if (!start.touch) Object.assign(grab, savedGrab);
+          gesture = { kind: 'drag', id: start.id, touch: start.touch };
+        } else {
+          // Dal vuoto, senza niente in mano: si sposta la vista.
+          gesture = { kind: 'pan', id: start.id, x: event.clientX, y: event.clientY };
+          view.panBy(event.clientX - start.x, event.clientY - start.y);
+          if (start.touch) {
+            lastPointer = null;
+            refresh();
+          }
+          return;
+        }
+      }
+    }
+
+    if (gesture.kind === 'drag' && gesture.id === event.pointerId && gesture.touch) {
+      dragGhostTo(event.clientX, event.clientY);
+      return;
+    }
+    if (!touch) {
+      // Mouse: passaggio sopra le cose (e mobile in mano che segue il puntatore).
+      lastPointer = { x: event.clientX, y: event.clientY };
+      refresh();
+    }
+  });
+
+  function endPointer(event: PointerEvent, cancelled: boolean): void {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+    const g = gesture;
+    if (g.kind === 'pinch' || g.kind === 'wait') {
+      gesture = pointers.size === 0 ? { kind: 'none' } : { kind: 'wait' };
+    } else {
+      gesture = { kind: 'none' };
+      if (!cancelled && g.kind === 'press' && g.id === event.pointerId && g.touch) {
+        tap(g.x, g.y);
+      } else if (!cancelled && g.kind === 'drag' && g.id === event.pointerId) {
+        // Alzato il dito (o il mouse) dopo aver trascinato: si posa, se ci sta.
+        // Se non ci sta resta in mano, dov'è (rossa): la sposti o rimetti giù.
+        if (tool.kind === 'holding' && target?.valid) placeHeld(repeat);
+        grab.x = 0;
+        grab.z = 0;
+      }
+    }
+    if (event.pointerType !== 'mouse') {
+      lastPointer = null;
+      refresh();
+    }
+  }
+
+  canvas.addEventListener('pointerup', (event) => endPointer(event, false));
+  canvas.addEventListener('pointercancel', (event) => endPointer(event, true));
+
+  canvas.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'mouse' || pointers.size > 0) return;
     lastPointer = null;
     refresh();
   });
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  // Niente zoom della pagina col gesto di Safari sul canvas (il resto della pagina resta libero).
+  canvas.addEventListener('gesturestart', (event) => event.preventDefault());
 
-  canvas.addEventListener('pointerdown', (event) => {
-    lastPointer = { x: event.clientX, y: event.clientY };
-    refresh();
-    if (event.button === 0) {
-      if (tool.kind === 'paint') {
-        const color = tool.color;
-        if (hoveredItemId !== null) paintItem(hoveredItemId, color);
-        else if (hoveredSurface) paintSurface(hoveredSurface, color);
-      } else if (tool.kind === 'holding') placeHeld();
-      else if (hoveredItemId !== null) {
-        if (tool.kind === 'erase') erase(hoveredItemId);
-        else pickUp(hoveredItemId);
-      }
-    } else if (event.button === 2) {
-      if (tool.kind === 'holding' || tool.kind === 'paint') cancel();
-      else if (hoveredItemId !== null) erase(hoveredItemId);
+  // Rotella (e pizzico sul trackpad, che arriva come rotella con Ctrl): zoom intorno al puntatore.
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+      const delta = event.deltaY * unit;
+      const factor = Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.0015));
+      const rect = canvas.getBoundingClientRect();
+      view.zoomAt(event.clientX - rect.left, event.clientY - rect.top, factor);
+    },
+    { passive: false },
+  );
+
+  // La vista è cambiata: col mouse cambia cosa c'è sotto il puntatore.
+  view.onChange(() => {
+    if (lastPointer && !inputTouch) refresh();
+  });
+
+  /** Vero se il tasto arriva mentre si scrive o si usa un pulsante (lì lo spazio "preme"). */
+  const typingTarget = (event: KeyboardEvent) => {
+    const el = event.target as HTMLElement | null;
+    return !!el && el !== document.body && el !== canvas && el.tagName !== 'HTML';
+  };
+
+  window.addEventListener('keyup', (event) => {
+    if (event.key === ' ') {
+      spaceHeld = false;
+      canvas.style.removeProperty('cursor');
+      refresh();
     }
+  });
+  window.addEventListener('blur', () => {
+    spaceHeld = false;
   });
 
   window.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return; // es. Ctrl+Z è dell'annulla
-    if (event.repeat && event.key !== 'r' && event.key !== 'R') return;
-    switch (event.key) {
+    if (event.altKey) return;
+    if (event.key === ' ' && !typingTarget(event)) {
+      event.preventDefault();
+      if (!spaceHeld) {
+        spaceHeld = true;
+        canvas.style.cursor = 'grab';
+      }
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) {
+      // Ctrl/Cmd+D duplica (e non aggiunge la pagina ai preferiti). Ctrl+Z è dell'annulla (main.ts).
+      if (event.key.toLowerCase() === 'd') {
+        event.preventDefault();
+        if (!event.repeat) duplicateSelected();
+      }
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (event.repeat && key !== 'r') return;
+    switch (key) {
       case 'r':
-      case 'R':
-        rotate();
+        if (tool.kind === 'holding') rotateHeld();
+        else rotateSelected();
         break;
-      case 'Escape':
+      case 'm':
+        moveSelected();
+        break;
+      case 'e':
+        if (selectedItem()) toggleEdit();
+        break;
+      case 'escape':
         cancel();
         break;
-      case 'Delete':
-      case 'Backspace':
-        if (tool.kind !== 'holding' && hoveredItemId !== null) erase(hoveredItemId);
+      case 'delete':
+      case 'backspace':
+        deleteSelected();
         break;
     }
   });
+
+  function toggleEdit(): void {
+    const item = selectedItem();
+    if (!item) return;
+    editing = !editing;
+    fixColorSlot(item.spec);
+    emit();
+  }
 
   return {
     update(dt) {
@@ -665,6 +1280,20 @@ export function createPlacement(opts: {
             a.object.scale.setScalar(1);
             anims.splice(i, 1);
           }
+        } else if (a.kind === 'slide') {
+          const t = Math.min(a.elapsed / SLIDE_DURATION, 1);
+          const e = 1 - Math.pow(1 - t, 3);
+          a.object.position.lerpVectors(a.from, a.to, e);
+          a.object.position.y = 0.1 * Math.sin(Math.PI * t);
+          a.object.rotation.y = a.fromAngle + (a.toAngle - a.fromAngle) * e;
+          if (t >= 1) anims.splice(i, 1);
+        } else if (a.kind === 'nope') {
+          const t = Math.min(a.elapsed / NOPE_DURATION, 1);
+          a.object.rotation.y = a.angle + 0.12 * Math.sin(t * Math.PI * 4) * (1 - t);
+          if (t >= 1) {
+            a.object.rotation.y = a.angle;
+            anims.splice(i, 1);
+          }
         } else {
           const t = Math.min(a.elapsed / VANISH_DURATION, 1);
           a.object.scale.setScalar(Math.max(1 - t * t, 0.001));
@@ -678,52 +1307,85 @@ export function createPlacement(opts: {
     },
 
     selectPreset(id) {
-      const spec = presetSpecs[id];
-      if (!spec) return;
-      const wasSame = tool.kind === 'holding' && tool.presetId === id && !tool.movingFrom;
+      const preset = findPreset(id);
+      if (!preset) return;
+      const wasSame = tool.kind === 'holding' && tool.presetId === id;
       cancel(); // se stavi spostando un mobile, torna al suo posto
       if (wasSame) return;
-      holdSpec(spec);
-      setTool({ kind: 'holding', spec: cloneSpec(spec), presetId: id, rotation: 0, movingFrom: null });
+      hold(preset.spec, 0, { presetId: id });
     },
 
+    placeHeldNow() {
+      placeHeld(repeat);
+    },
+
+    rotateHeld,
+
+    toggleRepeat() {
+      if (tool.kind !== 'holding' || tool.movingFrom || tool.storageIndex !== null) return;
+      repeat = !repeat;
+      emit();
+    },
+
+    cancel,
+
+    takeFromStorage(index) {
+      const spec = grid.storedItems()[index];
+      if (!spec) return;
+      const wasSame = tool.kind === 'holding' && tool.storageIndex === index;
+      cancel();
+      if (wasSame) return;
+      hold(spec, 0, { storageIndex: index });
+    },
+
+    rotateSelected,
+    moveSelected,
+    duplicateSelected,
+    toggleEdit,
+    storeSelected,
+    deleteSelected,
+    deselect: () => select(null),
+
     setOption(slot, value) {
-      editHeld((spec) => {
+      editSelected((spec) => {
         spec.options[slot] = value;
       });
     },
 
     setStyle(style) {
-      editHeld((spec) => {
+      editSelected((spec) => {
         spec.style = style;
       });
     },
 
     setColorSlot(slot) {
-      if (tool.kind !== 'holding' || colorSlot === slot) return;
-      if (!baseOf(tool.spec).colorSlots.some((c) => c.id === slot)) return;
+      const item = selectedItem();
+      if (!item || colorSlot === slot) return;
+      if (!baseOf(item.spec).colorSlots.some((c) => c.id === slot)) return;
       colorSlot = slot;
       emit();
     },
 
     resetToPreset() {
-      if (tool.kind !== 'holding' || !tool.presetId) return;
-      const preset = findPreset(tool.presetId);
-      if (preset) editHeld((spec) => Object.assign(spec, cloneSpec(preset.spec)));
-    },
-
-    toggleEraser() {
-      const wasErase = tool.kind === 'erase';
-      cancel();
-      if (!wasErase) setTool({ kind: 'erase' });
+      const item = selectedItem();
+      const preset = item ? presetForBase(item.spec.base) : undefined;
+      if (preset) editSelected((spec) => Object.assign(spec, cloneSpec(preset.spec)));
     },
 
     chooseColor(color) {
-      if (tool.kind === 'holding') {
-        // Il mobile in mano cambia il colore dello slot attivo (tessuto o struttura).
-        editHeld((spec) => {
+      if (selectedItem() && editing) {
+        // Il mobile in modifica cambia il colore scelto nel pannello.
+        editSelected((spec) => {
           spec.colors[colorSlot] = color;
         });
+      } else if (tool.kind === 'holding') {
+        // Il mobile in mano cambia il suo colore principale.
+        const slot = baseOf(tool.spec).colorSlots[0].id;
+        const spec = cloneSpec(tool.spec);
+        spec.colors[slot] = color;
+        tool = { ...tool, spec };
+        refresh();
+        emit();
       } else if (tool.kind === 'paint' && tool.color === color) {
         setTool({ kind: 'idle' });
       } else {
@@ -754,12 +1416,43 @@ export function createPlacement(opts: {
       cancel();
       return true;
     },
+
+    selectionAnchor() {
+      const item = selectedItem();
+      const mesh = item ? meshes.get(item.id) : undefined;
+      if (!mesh) return null;
+      const box = new THREE.Box3().setFromObject(mesh);
+      if (box.isEmpty()) return null;
+      const rect = canvas.getBoundingClientRect();
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < 8; i++) {
+        v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+        v.project(camera);
+        const sx = rect.left + ((v.x + 1) / 2) * rect.width;
+        const sy = rect.top + ((1 - v.y) / 2) * rect.height;
+        minX = Math.min(minX, sx);
+        maxX = Math.max(maxX, sx);
+        minY = Math.min(minY, sy);
+        maxY = Math.max(maxY, sy);
+      }
+      return { x: (minX + maxX) / 2, top: minY, bottom: maxY };
+    },
   };
 }
 
 /** "Carta d'identità" di un mobile posato: base e posizione, senza scelte né colori (vedi applyDoc). */
 function itemKey(item: PlacedItem): string {
   return `${item.spec.base}@${item.origin.x},${item.origin.z}r${item.rotation}`;
+}
+
+/** L'angolo uguale ad `angle` (a giri interi di distanza) più vicino a `from`: si gira sempre per la via breve. */
+function nearestAngle(from: number, angle: number): number {
+  const turns = Math.round((from - angle) / (Math.PI * 2));
+  return angle + turns * Math.PI * 2;
 }
 
 const cursorCache = new Map<PaletteId, string>();

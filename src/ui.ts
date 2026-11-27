@@ -1,54 +1,123 @@
-// L'interfaccia sopra il gioco (HTML/CSS): barra del catalogo in basso con la
-// tavolozza dei colori, pannello di personalizzazione a destra (per il mobile
-// in mano) e istruzioni in alto a sinistra. Non sa nulla della griglia: parla
-// solo con `Placement` (scegli un preset, un'opzione, la gomma, un colore).
+// L'interfaccia sopra il gioco (HTML/CSS): barra del catalogo in basso (schede
+// dei mobili, Deposito e tavolozza dei colori), barra di icone accanto al
+// mobile selezionato, barra degli strumenti (mobile in mano, pennello),
+// pannello "Modifica" a destra e istruzioni in alto a sinistra.
+// Su schermo stretto (telefono, tablet in verticale) catalogo, Deposito,
+// colori e pannello diventano "cassetti" che salgono dal basso, aperti da una
+// barra di pulsanti in fondo; le istruzioni si aprono con "?".
+// Non sa nulla della griglia: parla solo con `Placement`.
 import * as THREE from 'three';
 import { buildFurniture } from './furniture/builder';
 import { findBase } from './furniture/bases';
-import { CATALOG_TABS, PRESETS, findPreset } from './furniture/presets';
+import { CATALOG_TABS } from './furniture/presets';
 import { footprintOf, optionAllowed, specKey } from './furniture/spec';
 import { STYLE_IDS, STYLES } from './furniture/styles';
 import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
 import { PALETTE, paletteColor, paletteCss, type PaletteId } from './palette';
-import type { Placement, PlacementState } from './placement';
+import type { EditInfo, Placement, PlacementState } from './placement';
+import type { Insets } from './view';
 
-const ERASER_ICON = `
-<svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true">
-  <g transform="rotate(-35 24 24)">
-    <rect x="9" y="16" width="30" height="16" rx="4" fill="${paletteCss('rosa')}"/>
-    <rect x="9" y="16" width="11" height="16" rx="4" fill="${paletteCss('cielo')}"/>
-    <rect x="17" y="16" width="3" height="16" fill="${paletteCss('cielo')}"/>
-  </g>
-  <path d="M10 40 H38" stroke="#c9b8a6" stroke-width="2.5" stroke-linecap="round"/>
-</svg>`;
+// ---------- Icone della barra delle azioni (disegnate da codice) ----------
 
-export function createUI(placement: Placement): void {
+const ICON_LINE = `fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
+const icon = (body: string) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${body}</svg>`;
+
+/** Schermo stretto: cassetti dal basso invece della barra fissa (stessa regola del CSS). */
+const COMPACT_MEDIA = '(max-width: 820px), (max-height: 520px)';
+/** Telefono in orizzontale: il pannello "Modifica" sta a destra invece che in basso (stessa regola del CSS). */
+const SIDE_PANEL_MEDIA = '(max-height: 520px) and (orientation: landscape)';
+
+const ACTION_ICONS = {
+  rotate: icon(`<path d="M18.5 12a6.5 6.5 0 1 1-1.9-4.6" ${ICON_LINE}/><path d="M17.5 3.5v4.2h-4.2" ${ICON_LINE}/>`),
+  move: icon(
+    `<circle cx="12" cy="12" r="2.6" fill="${paletteCss('cielo')}"/>` +
+      `<path d="M12 3v6.5M12 14.5V21M3 12h6.5M14.5 12H21M9.5 5.5 12 3l2.5 2.5M9.5 18.5 12 21l2.5-2.5M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5" ${ICON_LINE}/>`,
+  ),
+  duplicate: icon(
+    `<rect x="9" y="9" width="11" height="11" rx="2.5" fill="${paletteCss('menta')}" stroke="currentColor" stroke-width="2"/>` +
+      `<path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" ${ICON_LINE}/>`,
+  ),
+  edit: icon(
+    `<path d="M4.5 19.5 5.5 15 15.5 5a2.1 2.1 0 0 1 3 3L8.5 18z" fill="${paletteCss('limone')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M13.5 7l3 3" ${ICON_LINE}/>`,
+  ),
+  store: icon(
+    `<path d="M4 12h16v6.5A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5z" fill="${paletteCss('pesca')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M10 15.5h4M12 2.5v6.5M9.2 6.5 12 9.2l2.8-2.7" ${ICON_LINE}/>`,
+  ),
+  delete: icon(
+    `<path d="M6.5 7.5 7.4 19a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5l.9-11.5" fill="${paletteCss('rosa')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M4.5 7.5h15M9.5 7.5V5.2c0-.4.3-.7.7-.7h3.6c.4 0 .7.3.7.7v2.3M10.2 11v6M13.8 11v6" ${ICON_LINE}/>`,
+  ),
+};
+
+/** Le voci del Deposito usano il tasto dopo l'ultima scheda del catalogo. */
+const DEPOT_KEY = CATALOG_TABS.length + 1;
+
+const TOOL_ICONS = {
+  rotate: ACTION_ICONS.rotate,
+  copies: icon(
+    `<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" fill="${paletteCss('menta')}" stroke="currentColor" stroke-width="2"/>` +
+      `<path d="M14.25 11.5v6M11.25 14.5h6M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2" ${ICON_LINE}/>`,
+  ),
+  place: icon(`<path d="M5 12.5 10 17.5 19.5 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`),
+  cancel: icon(`<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" ${ICON_LINE}/>`),
+  palette: icon(
+    `<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.6-1-2.6 0-.9.7-1.5 1.7-1.5h2.2a3.8 3.8 0 0 0 3.8-3.8C20.5 6.8 16.7 3.5 12 3.5z" fill="${paletteCss('crema')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<circle cx="7.8" cy="11" r="1.6" fill="${paletteCss('rosa')}"/><circle cx="10.5" cy="7.2" r="1.6" fill="${paletteCss('cielo')}"/><circle cx="15" cy="7.4" r="1.6" fill="${paletteCss('menta')}"/><circle cx="8.6" cy="15.4" r="1.6" fill="${paletteCss('limone')}"/>`,
+  ),
+  furniture: icon(
+    `<path d="M5.5 11V8.5A2.5 2.5 0 0 1 8 6h8a2.5 2.5 0 0 1 2.5 2.5V11" ${ICON_LINE}/>` +
+      `<path d="M3.5 12a1.5 1.5 0 0 1 3 0v2.5h11V12a1.5 1.5 0 0 1 3 0v5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" fill="${paletteCss('pesca')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M6 18v2M18 18v2" ${ICON_LINE}/>`,
+  ),
+  depot: ACTION_ICONS.store,
+};
+
+export interface UI {
+  /** Da chiamare a ogni fotogramma: la barra di icone segue il mobile selezionato. */
+  frame(): void;
+  /** Quanto spazio occupano le barre ai quattro lati: la stanza si sistema nel resto. */
+  insets(): Insets;
+  /** Avvisa quando quello spazio può essere cambiato (cassetti, pannello, misura della finestra). */
+  onLayout(listener: () => void): void;
+}
+
+export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   const thumbnailer = createThumbnailer();
+  const compactQuery = window.matchMedia(COMPACT_MEDIA);
+  const sidePanelQuery = window.matchMedia(SIDE_PANEL_MEDIA);
+  const layoutListeners: (() => void)[] = [];
+  const notifyLayout = () => {
+    for (const l of layoutListeners) l();
+  };
 
   // ---------- Istruzioni ----------
+  // Su schermo stretto restano chiuse dietro il pulsante "?" (un tocco le apre e chiude).
   const help = document.createElement('div');
   help.className = 'help';
+  const helpToggle = document.createElement('button');
+  helpToggle.className = 'help-toggle';
+  helpToggle.textContent = '?';
+  helpToggle.setAttribute('aria-label', 'Istruzioni');
+  helpToggle.setAttribute('aria-expanded', 'false');
+  const helpBody = document.createElement('div');
+  helpBody.className = 'help-body';
+  help.append(helpToggle, helpBody);
+  const setHelpOpen = (open: boolean) => {
+    help.classList.toggle('open', open);
+    helpToggle.setAttribute('aria-expanded', String(open));
+  };
+  helpToggle.addEventListener('click', () => setHelpOpen(!help.classList.contains('open')));
   document.body.appendChild(help);
 
   // ---------- Barra del catalogo: schede per categoria, sotto le loro voci ----------
-  // Si vede una scheda alla volta. Le voci di tutte le schede esistono
-  // sempre (così le icone restano pronte); si mostrano solo quelle della
-  // scheda aperta.
+  // Si vede una scheda alla volta. Le voci del catalogo esistono sempre (così
+  // le icone restano pronte); si mostrano solo quelle della scheda aperta.
+  // L'ultima scheda è il Deposito: i mobili riposti, con le loro scelte.
   const bar = document.createElement('div');
   bar.className = 'catalog';
   const buttons = new Map<string, HTMLButtonElement>();
-  /** Com'era il mobile quando è stata "fotografata" l'icona di ogni preset. */
-  const thumbKeys = new Map<string, string>();
-
-  const setThumb = (presetId: string, spec: FurnitureSpec) => {
-    const btn = buttons.get(presetId);
-    const key = specKey(spec);
-    if (!btn || thumbKeys.get(presetId) === key) return;
-    btn.querySelector('img')!.src = thumbnailer.render(spec);
-    const { width, depth } = footprintOf(spec);
-    btn.querySelector('.size')!.textContent = `${width}x${depth}`;
-    thumbKeys.set(presetId, key);
-  };
 
   const shop = document.createElement('div');
   shop.className = 'shop';
@@ -56,56 +125,96 @@ export function createUI(placement: Placement): void {
   tabsRow.className = 'tabs';
   const shelf = document.createElement('div');
   shelf.className = 'shelf';
+  const depot = document.createElement('div');
+  depot.className = 'depot';
+  shelf.appendChild(depot);
   shop.append(tabsRow, shelf);
   bar.appendChild(shop);
 
   const tabButtons: HTMLButtonElement[] = [];
+  const depotIndex = CATALOG_TABS.length;
   let openTab = 0;
   const showTab = (index: number) => {
     openTab = index;
     tabButtons.forEach((t, i) => t.classList.toggle('open', i === index));
-    const visible = new Set(CATALOG_TABS[index].presets.map((p) => p.id));
+    const visible = new Set(CATALOG_TABS[index]?.presets.map((p) => p.id) ?? []);
     for (const [id, btn] of buttons) btn.hidden = !visible.has(id);
+    depot.hidden = index !== depotIndex;
+    // Nel cassetto la fila delle schede scorre: quella aperta si porta in vista.
+    if (bar.classList.contains('open-shop')) tabButtons[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
   /** In quale scheda sta un preset (-1 se in nessuna). */
   const tabOf = (presetId: string | null) => CATALOG_TABS.findIndex((t) => t.presets.some((p) => p.id === presetId));
 
-  CATALOG_TABS.forEach((tab, i) => {
+  const makeTab = (name: string, i: number) => {
     const t = document.createElement('button');
     t.className = 'tab';
-    t.title = `${tab.name} - tasto ${i + 1}`;
-    t.innerHTML = `<span class="tab-key">${i + 1}</span>${tab.name}`;
+    t.title = `${name} - tasto ${i + 1}`;
+    t.innerHTML = `<span class="tab-key">${i + 1}</span>${name}`;
     t.addEventListener('click', () => showTab(i));
     tabsRow.appendChild(t);
     tabButtons.push(t);
+    return t;
+  };
+
+  CATALOG_TABS.forEach((tab, i) => {
+    makeTab(tab.name, i);
     for (const preset of tab.presets) {
-      const btn = document.createElement('button');
-      btn.className = 'slot';
+      const btn = makeItemButton(thumbnailer, preset.spec, preset.name);
       btn.title = preset.name;
-      btn.innerHTML = `
-        <img alt="" draggable="false" />
-        <span class="name">${preset.name}</span>
-        <span class="size"></span>`;
-      btn.addEventListener('click', () => placement.selectPreset(preset.id));
-      shelf.appendChild(btn);
+      btn.addEventListener('click', () => {
+        placement.selectPreset(preset.id);
+        closeDrawer();
+      });
+      shelf.insertBefore(btn, depot);
       buttons.set(preset.id, btn);
-      setThumb(preset.id, preset.spec);
     }
   });
+  const depotTab = makeTab('Deposito', depotIndex);
+  depotTab.classList.add('depot-tab');
+  depotTab.title = `Deposito: i mobili riposti - tasto ${DEPOT_KEY}`;
+  const depotCount = document.createElement('span');
+  depotCount.className = 'tab-count';
+  depotTab.appendChild(depotCount);
   showTab(0);
 
-  bar.appendChild(divider());
-
-  const eraser = document.createElement('button');
-  eraser.className = 'slot eraser';
-  eraser.title = 'Gomma: clic su un mobile per toglierlo (tasto G)';
-  eraser.innerHTML = `<span class="key">G</span>${ERASER_ICON}<span class="name">Gomma</span><span class="size">&nbsp;</span>`;
-  eraser.addEventListener('click', () => placement.toggleEraser());
-  const tools = document.createElement('div');
-  tools.className = 'group';
-  tools.innerHTML = `<span class="group-label">Attrezzi</span><div class="group-slots"></div>`;
-  tools.lastElementChild!.appendChild(eraser);
-  bar.appendChild(tools);
+  /** Disegna le voci del Deposito (solo quando cambia il suo contenuto). */
+  let depotDrawn = '';
+  let depotButtons: HTMLButtonElement[] = [];
+  let lastStorageCount = -1;
+  const drawDepot = (storage: readonly FurnitureSpec[]) => {
+    const key = storage.map(specKey).join(';');
+    if (key === depotDrawn) return;
+    depotDrawn = key;
+    depot.replaceChildren();
+    depotButtons = storage.map((spec, i) => {
+      const btn = makeItemButton(thumbnailer, spec, findBase(spec.base)?.name ?? spec.base);
+      btn.title = `${findBase(spec.base)?.name ?? ''}: riprendilo com'era`;
+      btn.addEventListener('click', () => {
+        placement.takeFromStorage(i);
+        closeDrawer();
+      });
+      depot.appendChild(btn);
+      return btn;
+    });
+    if (storage.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'depot-empty';
+      empty.innerHTML = `<b>Il Deposito è vuoto</b><span>Seleziona un mobile nella stanza e usa <em>Riponi</em>: lo ritrovi qui, identico.</span>`;
+      depot.appendChild(empty);
+    }
+    depotCount.textContent = storage.length > 0 ? String(storage.length) : '';
+    dockCount.textContent = depotCount.textContent;
+    // Un mobile appena riposto: la scheda fa un piccolo saltello.
+    if (lastStorageCount >= 0 && storage.length > lastStorageCount) {
+      for (const el of [depotTab, dockDepot]) {
+        el.classList.remove('bump');
+        void el.offsetWidth;
+        el.classList.add('bump');
+      }
+    }
+    lastStorageCount = storage.length;
+  };
 
   bar.appendChild(divider());
 
@@ -122,7 +231,10 @@ export function createUI(placement: Placement): void {
     sw.style.setProperty('--swatch', paletteCss(c.id));
     sw.title = c.name;
     sw.setAttribute('aria-label', c.name);
-    sw.addEventListener('click', () => placement.chooseColor(c.id));
+    sw.addEventListener('click', () => {
+      placement.chooseColor(c.id);
+      closeDrawer();
+    });
     swatchesBox.appendChild(sw);
     swatches.set(c.id, sw);
   }
@@ -133,12 +245,77 @@ export function createUI(placement: Placement): void {
 
   document.body.appendChild(bar);
 
-  // ---------- Pannello di personalizzazione ----------
+  // ---------- Cassetti (solo schermo stretto) ----------
+  // La barra del catalogo diventa un cassetto che sale dal basso: mostra i
+  // mobili (con il Deposito) oppure i colori. Lo aprono i pulsanti in fondo.
+  type Drawer = 'shop' | 'depot' | 'colors' | null;
+  let drawer: Drawer = null;
+  /** L'ultima scheda dei mobili aperta (per tornarci da "Mobili" dopo il Deposito). */
+  let lastShopTab = 0;
+  const dock = document.createElement('div');
+  dock.className = 'dock';
+  const makeDockButton = (iconSvg: string, label: string, which: Exclude<Drawer, null>) => {
+    const btn = document.createElement('button');
+    btn.className = 'dock-btn';
+    btn.innerHTML = `${iconSvg}<span>${label}</span>`;
+    btn.setAttribute('aria-label', label);
+    btn.addEventListener('click', () => openDrawer(drawer === which ? null : which));
+    dock.appendChild(btn);
+    return btn;
+  };
+  const dockShop = makeDockButton(TOOL_ICONS.furniture, 'Mobili', 'shop');
+  const dockDepot = makeDockButton(TOOL_ICONS.depot, 'Deposito', 'depot');
+  const dockColors = makeDockButton(TOOL_ICONS.palette, 'Colori', 'colors');
+  const dockCount = document.createElement('span');
+  dockCount.className = 'dock-count';
+  dockDepot.appendChild(dockCount);
+  document.body.appendChild(dock);
+
+  function openDrawer(which: Drawer): void {
+    drawer = which;
+    if (which === 'shop') showTab(openTab === depotIndex ? lastShopTab : openTab);
+    if (which === 'depot') {
+      if (openTab !== depotIndex) lastShopTab = openTab;
+      showTab(depotIndex);
+    }
+    bar.classList.toggle('open-shop', which === 'shop' || which === 'depot');
+    bar.classList.toggle('open-colors', which === 'colors');
+    if (which === 'shop' || which === 'depot') showTab(openTab);
+    dockShop.classList.toggle('active', which === 'shop');
+    dockDepot.classList.toggle('active', which === 'depot');
+    dockColors.classList.toggle('active', which === 'colors');
+    document.body.classList.toggle('drawer-open', which !== null);
+    if (which) setHelpOpen(false);
+  }
+  function closeDrawer(): void {
+    if (drawer) openDrawer(null);
+  }
+  // Cambiando scheda dentro il cassetto, il pulsante giusto in fondo si accende.
+  tabButtons.forEach((t, i) =>
+    t.addEventListener('click', () => {
+      if (i !== depotIndex) lastShopTab = i;
+      if (drawer === 'shop' || drawer === 'depot') openDrawer(i === depotIndex ? 'depot' : 'shop');
+    }),
+  );
+  // Un tocco sulla stanza chiude cassetti e istruzioni.
+  canvas.addEventListener('pointerdown', () => {
+    closeDrawer();
+    if (compactQuery.matches) setHelpOpen(false);
+  });
+
+  // ---------- Barra degli strumenti: mobile in mano o pennello ----------
+  const toolbar = createToolbar(placement, () => openDrawer(drawer === 'colors' ? null : 'colors'));
+
+  // ---------- Barra di icone del mobile selezionato e pannello "Modifica" ----------
+  const actions = createActionBar(placement);
   const panel = createCustomPanel(placement, thumbnailer);
 
   // Scorciatoie: 1-5 aprono una scheda e prendono la sua prima voce; premendo
-  // di nuovo lo stesso numero si passa alla voce dopo. G la gomma, P il pennello.
+  // di nuovo lo stesso numero si passa alla voce dopo. Il 6 fa lo stesso con
+  // il Deposito. P il pennello.
   let heldPreset: string | null = null;
+  let heldStored: number | null = null;
+  let storageCount = 0;
   window.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const n = Number(event.key);
@@ -146,30 +323,103 @@ export function createUI(placement: Placement): void {
       const list = CATALOG_TABS[n - 1].presets;
       const here = list.findIndex((p) => p.id === heldPreset);
       showTab(n - 1);
+      closeDrawer();
       placement.selectPreset(list[(here + 1) % list.length].id);
+    } else if (n === DEPOT_KEY) {
+      showTab(depotIndex);
+      closeDrawer();
+      if (storageCount > 0) placement.takeFromStorage(heldStored === null ? 0 : (heldStored + 1) % storageCount);
     }
-    if (event.key === 'g' || event.key === 'G') placement.toggleEraser();
     if (event.key === 'p' || event.key === 'P') placement.togglePaint();
   });
 
   // ---------- Aggiornamento quando cambia lo strumento ----------
+  let wasEditing = false;
   placement.onChange((state) => {
+    // Aprendo il pannello "Modifica" i cassetti si chiudono (stanno nello stesso posto).
+    if (state.editing && !wasEditing) closeDrawer();
+    wasEditing = !!state.editing;
+    document.body.classList.toggle('has-tool', state.tool !== 'idle');
+    toolbar.update(state);
     // Preso un mobile dal catalogo (anche con un clic), si apre la sua scheda.
     if (state.presetId !== heldPreset) {
       heldPreset = state.presetId;
       const tab = tabOf(state.presetId);
       if (tab >= 0 && tab !== openTab) showTab(tab);
     }
+    heldStored = state.storageIndex;
+    storageCount = state.storage.length;
+    drawDepot(state.storage);
     for (const [id, btn] of buttons) btn.classList.toggle('active', state.presetId === id);
-    eraser.classList.toggle('active', state.tool === 'erase');
+    depotButtons.forEach((btn, i) => btn.classList.toggle('active', state.storageIndex === i));
     for (const [id, sw] of swatches) sw.classList.toggle('active', state.color === id);
     colors.classList.toggle('painting', state.tool === 'paint');
     colorLabel.textContent = colorLabelText(state);
-    // Le icone mostrano come uscirà ogni preset (con l'ultima personalizzazione).
-    for (const preset of PRESETS) setThumb(preset.id, state.presetSpecs[preset.id] ?? preset.spec);
+    actions.update(state);
     panel.update(state);
-    help.innerHTML = helpText(state);
+    helpBody.innerHTML = helpText(state);
+    help.classList.toggle('touch', state.touch);
+    notifyLayout();
   });
+
+  // ---------- Spazio libero per la stanza ----------
+  // Misura le zone sicure del telefono (notch, barra di sistema) con un
+  // elemento invisibile che le usa come margini.
+  const safeProbe = document.createElement('div');
+  safeProbe.className = 'safe-probe';
+  document.body.appendChild(safeProbe);
+  let lastInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+  function insets(): Insets {
+    const safe = getComputedStyle(safeProbe);
+    const sl = parseFloat(safe.paddingLeft) || 0;
+    const sr = parseFloat(safe.paddingRight) || 0;
+    const H = window.innerHeight;
+    const memory = document.querySelector<HTMLElement>('.memory');
+    const top = Math.max(memory ? memory.getBoundingClientRect().bottom : 0, helpToggle.getBoundingClientRect().bottom) + 8;
+    let bottom: number;
+    let right = 12 + sr;
+    if (compactQuery.matches) {
+      bottom = dock.offsetHeight + 8;
+      if (panel.shown()) {
+        if (sidePanelQuery.matches) right = panel.el.offsetWidth + 20 + sr;
+        else bottom = Math.max(bottom, panel.el.offsetHeight + 8);
+      }
+    } else {
+      bottom = H - bar.getBoundingClientRect().top + 8;
+    }
+    lastInsets = { top, right, bottom, left: 12 + sl };
+    return lastInsets;
+  }
+
+  const observer = new ResizeObserver(() => notifyLayout());
+  for (const el of [bar, dock, panel.el]) observer.observe(el);
+  compactQuery.addEventListener('change', () => {
+    closeDrawer();
+    notifyLayout();
+  });
+  sidePanelQuery.addEventListener('change', notifyLayout);
+
+  return {
+    frame() {
+      actions.position(placement.selectionAnchor(), lastInsets);
+    },
+    insets,
+    onLayout(listener) {
+      layoutListeners.push(listener);
+    },
+  };
+}
+
+/** Un pulsante della barra con l'icona "fotografata" del mobile, il nome e la misura. */
+function makeItemButton(thumbnailer: Thumbnailer, spec: FurnitureSpec, name: string): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.className = 'slot';
+  const { width, depth } = footprintOf(spec);
+  btn.innerHTML = `<img alt="" draggable="false" /><span class="name"></span><span class="size">${width}x${depth}</span>`;
+  btn.querySelector('img')!.src = thumbnailer.render(spec);
+  btn.querySelector('.name')!.textContent = name;
+  return btn;
 }
 
 function divider(): HTMLSpanElement {
@@ -180,30 +430,76 @@ function divider(): HTMLSpanElement {
 
 function colorLabelText(state: PlacementState): string {
   if (state.tool === 'paint' && state.color) return `Pennello: ${paletteColor(state.color).name}`;
-  if (state.held && state.color) {
-    const label = findBase(state.held.base)?.colorSlots.find((c) => c.id === state.colorSlot)?.label ?? 'Colore';
-    return `${label}: ${paletteColor(state.color).name}`;
+  const spec = state.editing ? state.selected : state.held;
+  if (spec && state.color) {
+    const slots = findBase(spec.base)?.colorSlots ?? [];
+    const slot = state.editing ? slots.find((c) => c.id === state.colorSlot) : slots[0];
+    return `${slot?.label ?? 'Colore'}: ${paletteColor(state.color).name}`;
   }
   return 'Scegli un colore';
 }
 
 function helpText(state: PlacementState): string {
-  const row = (key: string, text: string) => `<div class="row"><kbd>${key}</kbd><span>${text}</span></div>`;
+  return state.touch ? touchHelpText(state) : mouseHelpText(state);
+}
+
+const helpRow = (key: string, text: string) => `<div class="row"><kbd>${key}</kbd><span>${text}</span></div>`;
+
+/** Istruzioni per chi usa il dito: niente tasti, solo tocchi e pulsanti. */
+function touchHelpText(state: PlacementState): string {
+  const row = helpRow;
   if (state.tool === 'holding') {
     return [
       `<div class="title">${state.moving ? 'Stai spostando un mobile' : 'Hai un mobile in mano'}</div>`,
-      row('Clic', 'posa'),
-      row('R', 'ruota'),
-      row('Pannello', 'a destra: personalizzalo'),
-      row('Colori', 'clic su un colore per tingerlo'),
-      row('Esc', state.moving ? 'annulla, torna com\'era' : 'rimetti giù'),
+      row('Trascina', 'l\'anteprima segue il dito; alzi il dito = posa'),
+      row('Tocco', 'su un punto: l\'anteprima va lì'),
+      row('Tocco', 'sull\'anteprima (o Posa): conferma'),
+      row('Barra', 'in basso: ruota, colore, più copie, rimetti giù'),
+      row('2 dita', 'sposta e ingrandisci la vista'),
     ].join('');
   }
-  if (state.tool === 'erase') {
+  if (state.tool === 'paint' && state.color) {
+    const c = state.color;
     return [
-      '<div class="title">Gomma</div>',
-      row('Clic', 'su un mobile per toglierlo'),
-      row('Esc', 'smetti di cancellare'),
+      `<div class="title">Pennello <span class="dot" style="background:${paletteCss(c)}"></span> ${paletteColor(c).name}</div>`,
+      row('Tocco', 'su un mobile, il pavimento o una parete'),
+      row('Barra', 'in basso: cambia colore o posa il pennello'),
+    ].join('');
+  }
+  if (state.selected) {
+    const name = findBase(state.selected.base)?.name ?? 'Mobile';
+    return [
+      `<div class="title">Mobile selezionato: ${name}</div>`,
+      row('Icone', 'ruota, sposta, duplica, modifica, riponi, elimina'),
+      row('Trascina', 'il mobile per spostarlo'),
+      row('Tocco', 'sul vuoto: deseleziona'),
+    ].join('');
+  }
+  return [
+    '<div class="title">Arreda la stanza</div>',
+    row('Mobili', 'in basso: scegline uno e posalo'),
+    row('Tocco', 'su un mobile per selezionarlo'),
+    row('Colori', 'dipingi mobili, pavimento e pareti'),
+    row('2 dita', 'sposta e ingrandisci la vista; un dito sul vuoto la sposta'),
+  ].join('');
+}
+
+/** Istruzioni per mouse e tastiera (tutto si può fare anche coi pulsanti). */
+function mouseHelpText(state: PlacementState): string {
+  const row = helpRow;
+  if (state.tool === 'holding') {
+    const title = state.moving
+      ? 'Stai spostando un mobile'
+      : state.storageIndex !== null
+        ? 'Hai in mano un mobile del Deposito'
+        : 'Hai un mobile in mano';
+    return [
+      `<div class="title">${title}</div>`,
+      row('Clic', 'posa'),
+      state.canRepeat ? row('Shift+clic', 'posa e continua con un altro (o "Più copie")') : '',
+      row('R', 'ruota'),
+      row('Colori', 'clic su un colore per tingerlo'),
+      row('Esc', state.moving ? 'annulla, torna dov\'era' : 'rimetti giù'),
     ].join('');
   }
   if (state.tool === 'paint' && state.color) {
@@ -215,19 +511,160 @@ function helpText(state: PlacementState): string {
       row('Esc', 'o clic destro: posa il pennello'),
     ].join('');
   }
+  if (state.selected) {
+    const name = findBase(state.selected.base)?.name ?? 'Mobile';
+    return [
+      `<div class="title">Mobile selezionato: ${name}</div>`,
+      row('R', 'ruota'),
+      row('M', 'sposta'),
+      row(`${MOD}+D`, 'duplica'),
+      row('E', state.editing ? 'chiudi il pannello' : 'modifica parti, stile e colori'),
+      row('Canc', 'elimina'),
+      row('Trascina', 'il mobile per spostarlo'),
+      row('Esc', 'o clic sul pavimento: deseleziona'),
+    ].join('');
+  }
   return [
     '<div class="title">Arreda la stanza</div>',
     row(`1-${CATALOG_TABS.length}`, 'scegli una scheda; di nuovo: il mobile dopo'),
-    row('Clic', 'su un mobile per spostarlo o personalizzarlo'),
-    row('Clic destro', 'o Canc: elimina il mobile'),
+    row(String(DEPOT_KEY), 'il Deposito, i mobili riposti'),
+    row('Clic', 'su un mobile per selezionarlo'),
     row('Colori', 'scegli un colore e dipingi mobili, pavimento e pareti'),
     row(`${MOD}+Z`, 'annulla, con Shift ripeti'),
+    row('Rotella', 'zoom; spazio o tasto centrale + trascina: sposta la vista'),
   ].join('');
+}
+
+// ---------- Barra di icone accanto al mobile selezionato ----------
+// Compare SOLO quando selezioni un mobile posato. Sta sopra il mobile senza
+// coprirlo (sotto, se sopra non c'è spazio) e lo segue sullo schermo.
+
+function createActionBar(placement: Placement): {
+  update(state: PlacementState): void;
+  position(anchor: ReturnType<Placement['selectionAnchor']>, insets: Insets): void;
+} {
+  const el = document.createElement('div');
+  el.className = 'actions';
+  // [icona, nome nel fumetto, nome corto sotto l'icona (col dito), tasto, azione]
+  const items: [keyof typeof ACTION_ICONS, string, string, string, () => void][] = [
+    ['rotate', 'Ruota', 'Ruota', 'R', placement.rotateSelected],
+    ['move', 'Sposta', 'Sposta', 'M', placement.moveSelected],
+    ['duplicate', 'Duplica', 'Duplica', `${MOD}+D`, placement.duplicateSelected],
+    ['edit', 'Modifica', 'Modifica', 'E', placement.toggleEdit],
+    ['store', 'Riponi nel Deposito', 'Riponi', '', placement.storeSelected],
+    ['delete', 'Elimina', 'Elimina', 'Canc', placement.deleteSelected],
+  ];
+  const btns = new Map<string, HTMLButtonElement>();
+  for (const [id, label, short, key, run] of items) {
+    if (id === 'delete') {
+      const sep = document.createElement('span');
+      sep.className = 'act-sep';
+      el.appendChild(sep);
+    }
+    const btn = document.createElement('button');
+    btn.className = `act act-${id}`;
+    btn.dataset.tip = key ? `${label}  ·  ${key}` : label;
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = `${ACTION_ICONS[id]}<span class="act-label">${short}</span>`;
+    btn.addEventListener('click', () => run());
+    el.appendChild(btn);
+    btns.set(id, btn);
+  }
+  document.body.appendChild(el);
+
+  let shown = false;
+  return {
+    update(state) {
+      const next = state.tool === 'idle' && !!state.selected;
+      if (next && !shown) {
+        // Ricompare con un piccolo "pop".
+        el.classList.remove('show');
+        void el.offsetWidth;
+      }
+      shown = next;
+      el.classList.toggle('show', next);
+      el.classList.toggle('touch', state.touch);
+      btns.get('edit')!.classList.toggle('active', !!state.editing);
+    },
+    position(anchor, insets) {
+      if (!shown || !anchor) {
+        el.style.visibility = shown ? 'hidden' : '';
+        return;
+      }
+      el.style.visibility = '';
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const gap = 8;
+      // Sopra il mobile; se lì c'è una barra, sotto; sempre dentro lo spazio libero.
+      const minTop = Math.max(insets.top - 4, 8);
+      const maxTop = window.innerHeight - insets.bottom - h + 4;
+      let top = anchor.top - h - gap;
+      const below = top < minTop;
+      el.classList.toggle('below', below);
+      if (below) top = anchor.bottom + gap;
+      top = Math.min(Math.max(top, minTop), Math.max(maxTop, minTop));
+      const left = Math.min(Math.max(anchor.x - w / 2, 8 + insets.left - 12), window.innerWidth - w - 8 - (insets.right - 12));
+      el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    },
+  };
+}
+
+// ---------- Barra degli strumenti (mobile in mano o pennello) ----------
+// Ogni cosa che da tastiera si fa con R, Shift, Esc o clic destro ha qui un
+// pulsante. Sugli schermi larghi sta in alto al centro; su quelli stretti
+// prende il posto della barra in fondo.
+
+function createToolbar(placement: Placement, toggleColors: () => void): { update(state: PlacementState): void } {
+  const el = document.createElement('div');
+  el.className = 'toolbar';
+  const make = (iconSvg: string, label: string, title: string, run: () => void, extra = '') => {
+    const btn = document.createElement('button');
+    btn.className = `tool-btn ${extra}`.trim();
+    btn.innerHTML = `${iconSvg}<span>${label}</span>`;
+    btn.title = title;
+    btn.setAttribute('aria-label', label);
+    btn.addEventListener('click', run);
+    el.appendChild(btn);
+    return btn;
+  };
+  const brush = document.createElement('button');
+  brush.className = 'tool-btn tool-brush';
+  brush.addEventListener('click', toggleColors);
+  el.appendChild(brush);
+  const rotate = make(TOOL_ICONS.rotate, 'Ruota', 'Ruota (R)', placement.rotateHeld);
+  const color = make(TOOL_ICONS.palette, 'Colore', 'Cambia colore', toggleColors, 'compact-only');
+  const copies = make(TOOL_ICONS.copies, 'Più copie', 'Dopo la posa resta in mano un\'altra copia (o Shift+clic)', placement.toggleRepeat);
+  const place = make(TOOL_ICONS.place, 'Posa', 'Posa qui', placement.placeHeldNow, 'tool-place');
+  const cancel = make(TOOL_ICONS.cancel, 'Annulla', 'Rimetti giù (Esc)', placement.cancel, 'tool-cancel');
+  document.body.appendChild(el);
+
+  return {
+    update(state) {
+      const holding = state.tool === 'holding';
+      const painting = state.tool === 'paint';
+      el.classList.toggle('show', holding || painting);
+      brush.hidden = !painting;
+      rotate.hidden = !holding;
+      color.hidden = !holding;
+      copies.hidden = !holding || !state.canRepeat;
+      copies.classList.toggle('active', state.repeat);
+      copies.setAttribute('aria-pressed', String(state.repeat));
+      place.hidden = !holding;
+      place.disabled = !state.canPlace;
+      if (painting && state.color) {
+        brush.innerHTML = `<span class="tool-dot" style="background:${paletteCss(state.color)}"></span><span>${paletteColor(state.color).name}</span>`;
+        brush.title = 'Pennello: tocca per cambiare colore';
+      }
+      const cancelLabel = painting ? 'Posa pennello' : state.moving ? 'Rimetti' : 'Annulla';
+      cancel.querySelector('span')!.textContent = cancelLabel;
+      cancel.title = painting ? 'Posa il pennello (Esc)' : state.moving ? 'Rimetti dov\'era (Esc)' : 'Rimetti giù (Esc)';
+    },
+  };
 }
 
 /**
  * "Fotografo" delle icone della barra: tiene acceso un piccolo disegnatore 3D
- * così può rifare l'icona di un mobile quando gli cambi colore.
+ * così può fare l'icona di qualsiasi mobile. Le foto già fatte si ricordano.
  */
 interface Thumbnailer {
   render(spec: FurnitureSpec): string;
@@ -246,9 +683,13 @@ function createThumbnailer(): Thumbnailer {
   scene.add(sun);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  const cache = new Map<string, string>();
 
   return {
     render(spec) {
+      const key = specKey(spec);
+      const cached = cache.get(key);
+      if (cached) return cached;
       const model = buildFurniture(spec);
       scene.add(model);
       // Inquadra il modello: centro e raggio della sfera che lo contiene.
@@ -270,17 +711,23 @@ function createThumbnailer(): Thumbnailer {
           (o.material as THREE.Material).dispose();
         }
       });
+      cache.set(key, url);
       return url;
     },
   };
 }
 
-// ---------- Pannello di personalizzazione (a destra) ----------
-// Compare solo con un mobile in mano. Dall'alto: anteprima e nome, stile,
-// uno slot per riga con le sue opzioni, i due colori (tessuto e struttura).
-// Il pannello si ridisegna solo quando il mobile in mano cambia davvero.
+// ---------- Pannello "Modifica" (a destra) ----------
+// Compare solo quando premi Modifica su un mobile selezionato e resta aperto
+// finché lo chiudi, deselezioni o fai altro. Dall'alto: anteprima e nome,
+// stile, uno slot per riga con le sue opzioni, i due colori. Ogni cambio si
+// vede subito sul mobile, dove si trova. Le opzioni che non ci stanno in quel
+// punto sono spente. Si ridisegna solo quando qualcosa cambia davvero.
 
-function createCustomPanel(placement: Placement, thumbnailer: Thumbnailer): { update(state: PlacementState): void } {
+function createCustomPanel(
+  placement: Placement,
+  thumbnailer: Thumbnailer,
+): { el: HTMLDivElement; update(state: PlacementState): void; shown(): boolean } {
   const el = document.createElement('div');
   el.className = 'custom';
   document.body.appendChild(el);
@@ -290,36 +737,36 @@ function createCustomPanel(placement: Placement, thumbnailer: Thumbnailer): { up
   el.addEventListener('click', (event) => {
     const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!btn || btn.disabled) return;
-    const { slot, value, style, color, reset } = btn.dataset;
-    if (slot && value) placement.setOption(slot, value);
+    const { slot, value, style, color, reset, close, swatch } = btn.dataset;
+    if (swatch) placement.chooseColor(swatch as PaletteId);
+    else if (slot && value) placement.setOption(slot, value);
     else if (style) placement.setStyle(style as keyof typeof STYLES);
     else if (color) placement.setColorSlot(color as 'fabric' | 'frame');
     else if (reset !== undefined) placement.resetToPreset();
+    else if (close !== undefined) placement.toggleEdit();
   });
 
   return {
+    el,
+    shown: () => el.classList.contains('show'),
     update(state) {
-      const spec = state.held;
+      const spec = state.editing ? state.selected : null;
       const base = spec ? findBase(spec.base) : undefined;
       el.classList.toggle('show', !!base);
-      if (!spec || !base) {
+      if (!spec || !base || !state.editing) {
         drawn = '';
         return;
       }
-      const key = `${specKey(spec)}|${state.colorSlot}|${state.presetId}|${state.customized}`;
+      const info = state.editing;
+      const key = `${specKey(spec)}|${state.colorSlot}|${info.unfit.join(',')}|${info.customized}|${info.resetFits}`;
       if (key === drawn) return;
       drawn = key;
-      el.innerHTML = panelHtml(spec, base, state, thumbnailer.render(spec));
+      el.innerHTML = panelHtml(spec, base, info, state, thumbnailer.render(spec));
     },
   };
 }
 
-function panelHtml(spec: FurnitureSpec, base: BaseDef, state: PlacementState, preview: string): string {
-  const preset = state.presetId ? findPreset(state.presetId) : undefined;
-  const title = preset ? preset.name : base.name;
-  const status = state.moving ? 'stai modificando questo' : state.customized ? 'personalizzato' : 'come da catalogo';
-  // Il nome della base si ripete sotto solo se il titolo è un nome proprio (es. "Divano Oslo").
-  const sub = title === base.name ? status : `${base.name} · ${status}`;
+function panelHtml(spec: FurnitureSpec, base: BaseDef, info: EditInfo, state: PlacementState, preview: string): string {
   const chip = (attrs: string, label: string, active: boolean, disabled = false, hint = '') =>
     `<button class="chip${active ? ' active' : ''}" ${attrs}${disabled ? ' disabled' : ''}${hint ? ` title="${hint}"` : ''}>${label}</button>`;
   const row = (label: string, chips: string) => `<div class="custom-row"><div class="custom-label">${label}</div><div class="chips">${chips}</div></div>`;
@@ -329,9 +776,10 @@ function panelHtml(spec: FurnitureSpec, base: BaseDef, state: PlacementState, pr
     <div class="custom-head">
       <img src="${preview}" alt="" draggable="false" />
       <div>
-        <div class="custom-name">${title}</div>
-        <div class="custom-sub">${sub}</div>
+        <div class="custom-name">${base.name}</div>
+        <div class="custom-sub">${info.customized ? 'personalizzato' : 'come da catalogo'}</div>
       </div>
+      <button class="custom-close" data-close title="Chiudi (E)" aria-label="Chiudi">×</button>
     </div>`);
   if (base.styled) {
     parts.push(row('Stile', STYLE_IDS.map((id) => chip(`data-style="${id}"`, STYLES[id].name, spec.style === id)).join('')));
@@ -339,7 +787,10 @@ function panelHtml(spec: FurnitureSpec, base: BaseDef, state: PlacementState, pr
   for (const slot of base.slots) {
     const chips = slot.options.map((o) => {
       const allowed = optionAllowed(o, spec.options);
-      return chip(`data-slot="${slot.id}" data-value="${o.id}"`, o.label, spec.options[slot.id] === o.id, !allowed, allowed ? '' : onlyIfHint(base, o));
+      const fits = !info.unfit.includes(`${slot.id}=${o.id}`);
+      const active = spec.options[slot.id] === o.id;
+      const hint = !allowed ? onlyIfHint(base, o) : !fits ? 'Qui non c\'è spazio: prima spostalo' : '';
+      return chip(`data-slot="${slot.id}" data-value="${o.id}"`, o.label, active, !active && (!allowed || !fits), hint);
     });
     parts.push(row(slot.label, chips.join('')));
   }
@@ -352,8 +803,22 @@ function panelHtml(spec: FurnitureSpec, base: BaseDef, state: PlacementState, pr
       </button>`;
   });
   parts.push(`<div class="custom-row"><div class="custom-label">Colori</div><div class="color-picks">${colors.join('')}</div></div>`);
-  if (base.colorSlots.length > 1) parts.push(`<div class="custom-note">Scegli quale, poi clic su un colore nella barra</div>`);
-  if (state.customized && !state.moving) parts.push(`<button class="custom-reset" data-reset>Torna a ${title}</button>`);
+  // Su schermo stretto la tavolozza sta qui dentro (la barra dei colori è in un cassetto).
+  const active = spec.colors[state.colorSlot];
+  const swatches = PALETTE.map(
+    (c) =>
+      `<button class="swatch${c.id === active ? ' active' : ''}" data-swatch="${c.id}" style="--swatch:${paletteCss(c.id)}" title="${c.name}" aria-label="${c.name}"></button>`,
+  );
+  parts.push(`<div class="panel-swatches">${swatches.join('')}</div>`);
+  if (base.colorSlots.length > 1) {
+    parts.push(
+      `<div class="custom-note"><span class="wide-only">Scegli quale, poi clic su un colore nella barra</span><span class="compact-only">Scegli quale, poi tocca un colore qui sopra</span></div>`,
+    );
+  }
+  if (info.customized) {
+    const hint = info.resetFits ? '' : ' title="Qui non c\'è spazio: prima spostalo"';
+    parts.push(`<button class="custom-reset" data-reset${info.resetFits ? '' : ' disabled'}${hint}>Come da catalogo</button>`);
+  }
   return parts.join('');
 }
 
@@ -372,6 +837,10 @@ export interface MemoryBarActions {
   undo(): void;
   redo(): void;
   newRoom(): void;
+  /** Vista: stanza intera al centro, ingrandisci, rimpicciolisci. */
+  center(): void;
+  zoomIn(): void;
+  zoomOut(): void;
 }
 
 export interface MemoryBar {
@@ -387,6 +856,9 @@ export const MOD = IS_MAC ? 'Cmd' : 'Ctrl';
 
 const ICON_UNDO = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg>`;
 const ICON_REDO = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg>`;
+const ICON_CENTER = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.2l3.6 2v3.8L12 16l-3.6-2v-3.8z" fill="${paletteCss('cielo')}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+const ICON_ZOOM_IN = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M10.5 7.8v5.4M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const ICON_ZOOM_OUT = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const ICON_NEW = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M13 11v6 M10 14h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1 0)"/></svg>`;
 
 export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
@@ -410,6 +882,13 @@ export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
   sep.className = 'mem-sep';
   bar.appendChild(sep);
   makeButton(ICON_NEW, 'Nuova stanza', 'Ricomincia con una stanza vuota', actions.newRoom);
+  const sep2 = document.createElement('span');
+  sep2.className = 'mem-sep';
+  bar.appendChild(sep2);
+  // Vista: sul telefono si zooma col pizzico, quindi + e - restano solo sugli schermi larghi.
+  makeButton(ICON_ZOOM_OUT, 'Rimpicciolisci', 'Rimpicciolisci (rotella)', actions.zoomOut).classList.add('mem-icon', 'wide-only');
+  makeButton(ICON_ZOOM_IN, 'Ingrandisci', 'Ingrandisci (rotella)', actions.zoomIn).classList.add('mem-icon', 'wide-only');
+  makeButton(ICON_CENTER, 'Centra', 'Centra la stanza: la rivedi tutta', actions.center).classList.add('mem-icon');
 
   const saved = document.createElement('div');
   saved.className = 'saved';

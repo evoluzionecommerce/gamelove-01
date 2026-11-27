@@ -2,10 +2,11 @@
 import './style.css';
 import * as THREE from 'three';
 import { createStage } from './scene';
+import { createView } from './view';
 import { createRoom } from './room';
 import { Grid } from './grid';
 import { createPlacement } from './placement';
-import { MOD, confirmDialog, createMemoryBar, createUI } from './ui';
+import { confirmDialog, createMemoryBar, createUI } from './ui';
 import { emptyRoomDoc, isPristine } from './roomDoc';
 import { History } from './history';
 import { createAutosave, loadRoom } from './storage';
@@ -14,6 +15,8 @@ const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) throw new Error('Manca il contenitore #app in index.html');
 
 const { renderer, scene, camera } = createStage(container);
+// Quanto si vede della stanza: entra sempre intera, poi zoom e spostamento coi gesti.
+const view = createView(camera, container);
 
 // Lo stato della stanza (solo dati: mobili e colori) e la sua grafica.
 const grid = new Grid();
@@ -31,10 +34,20 @@ const placement = createPlacement({
   canvas: renderer.domElement,
   room,
   grid,
+  view,
 });
 
-// Barra del catalogo, tavolozza dei colori e istruzioni a schermo.
-createUI(placement);
+// Barra del catalogo, tavolozza dei colori, barra di icone, pannello e istruzioni.
+const ui = createUI(placement, renderer.domElement);
+
+// Lo spazio libero per la stanza: lo schermo meno le barre dell'interfaccia.
+ui.onLayout(() => view.setInsets(ui.insets()));
+const onResize = () => {
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  view.resize();
+  view.setInsets(ui.insets());
+};
+window.addEventListener('resize', onResize);
 
 // ---------- Memoria: salvataggio automatico e annulla/ripeti ----------
 
@@ -43,9 +56,17 @@ const saved = loadRoom();
 if (saved) placement.applyDoc(saved);
 
 const history = new History(grid.toDoc());
-const memoryBar = createMemoryBar({ undo, redo, newRoom });
+const memoryBar = createMemoryBar({
+  undo,
+  redo,
+  newRoom,
+  center: () => view.center(),
+  zoomIn: () => view.zoomBy(1.4),
+  zoomOut: () => view.zoomBy(1 / 1.4),
+});
 const autosave = createAutosave(() => memoryBar.flashSaved());
 memoryBar.update(false, false);
+onResize(); // ora che tutte le barre ci sono, la stanza si sistema nello spazio libero
 
 /** Dopo ogni cambiamento: un passo nella cronologia e un salvataggio (con calma). */
 function remember(): void {
@@ -77,7 +98,7 @@ async function newRoom(): Promise<void> {
   if (isPristine(grid.toDoc())) return; // è già vuota
   const ok = await confirmDialog({
     title: 'Ricominciare da capo?',
-    text: `La stanza si svuota e torna ai colori di partenza. Se cambi idea, ${MOD}+Z la riporta indietro.`,
+    text: 'La stanza e il Deposito si svuotano e i colori tornano quelli di partenza. Se cambi idea, Annulla la riporta indietro.',
     yes: 'Nuova stanza',
     no: 'Tengo questa',
   });
@@ -106,6 +127,9 @@ window.addEventListener('keydown', (event) => {
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((time) => {
   timer.update(time);
-  placement.update(timer.getDelta());
+  const dt = timer.getDelta();
+  view.update(dt);
+  placement.update(dt);
   renderer.render(scene, camera);
+  ui.frame();
 });
