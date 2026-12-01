@@ -18,9 +18,8 @@ const GLASS_Z = WALL_FACE + 0.02;
 export const finestra: BaseDef = {
   id: 'finestra',
   name: 'Finestra',
-  category: 'Struttura',
   styled: true,
-  wall: { blocksFloor: false },
+  wall: { blocksFloor: false, bands: ['media', 'alta'] },
   colorSlots: [
     { id: 'frame', label: 'Telaio' },
     { id: 'fabric', label: 'Dettagli' },

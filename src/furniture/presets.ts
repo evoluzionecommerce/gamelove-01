@@ -5,9 +5,7 @@
 // non compaiono nella barra.
 // Per aggiungerne uno basta una riga: base, scelte, stile e due colori.
 // Le scelte non scritte prendono il valore di partenza della base.
-// Nella barra le voci sono divise in schede (`CATEGORIES`); dentro una scheda
-// l'ordine è quello di PRESETS.
-import { findBase } from './bases';
+// Come le voci sono divise nella barra (stanze e gruppi) lo dice catalog.ts.
 import { normalizeSpec } from './spec';
 import type { FurnitureSpec } from './types';
 
@@ -18,12 +16,6 @@ export interface Preset {
 }
 
 type PresetRow = { id: string; name: string } & Omit<FurnitureSpec, 'options'> & { options?: Record<string, string> };
-
-/**
- * Le schede del catalogo, nell'ordine della barra. Ogni base dice in quale
- * scheda sta (`category`); il tasto 1 apre la prima scheda, il 2 la seconda...
- */
-export const CATEGORIES = ['Dormire', 'Sedute', 'Tavoli', 'Contenitori', 'Decorazioni', 'Tecnologia', 'Struttura'] as const;
 
 /** Una voce per base: la configurazione di partenza della barra. */
 const CATALOG_ROWS: PresetRow[] = [
@@ -57,6 +49,18 @@ const CATALOG_ROWS: PresetRow[] = [
   { id: 'radio', name: 'Giradischi', base: 'radio', style: 'classico', colors: { fabric: 'pesca', frame: 'nocciola' }, options: { apparecchio: 'giradischi', mobiletto: 'gambe', dischi: 'fila' } },
   { id: 'robot', name: 'Robot', base: 'robot', style: 'moderno', colors: { fabric: 'crema', frame: 'ardesia' }, options: { forma: 'tondo', sopra: 'torretta', basetta: 'si' } },
   { id: 'domotica', name: 'Domotica', base: 'domotica', style: 'moderno', colors: { fabric: 'cielo', frame: 'crema' }, options: { tipo: 'termostato', bordo: 'sottile', luce: 'accesa' } },
+  // Fase 5j: oggetti semplici
+  { id: 'panca', name: 'Panca', base: 'panca', style: 'moderno', colors: { fabric: 'pesca', frame: 'nocciola' }, options: { schienale: 'no', sotto: 'cesti', cuscino: 'lungo' } },
+  { id: 'pouf', name: 'Pouf', base: 'pouf', style: 'moderno', colors: { fabric: 'salvia', frame: 'nocciola' }, options: { forma: 'tondo', tipo: 'morbido', piedini: 'no' } },
+  { id: 'tavolino', name: 'Tavolino', base: 'tavolino', style: 'moderno', colors: { fabric: 'crema', frame: 'nocciola' }, options: { forma: 'rettangolare', ripiano: 'si', sopra: 'libri' } },
+  { id: 'cassettiera', name: 'Cassettiera', base: 'cassettiera', style: 'moderno', colors: { fabric: 'cielo', frame: 'crema' }, options: { larghezza: '1', cassetti: 'quattro', base: 'gambe', sopra: 'pianta' } },
+  { id: 'appendiabiti', name: 'Appendiabiti', base: 'appendiabiti', style: 'moderno', colors: { fabric: 'rosa', frame: 'nocciola' }, options: { forma: 'stelo', appeso: 'misto', piede: 'croce' } },
+  { id: 'attaccapanni', name: 'Attaccapanni', base: 'attaccapanni', style: 'moderno', colors: { fabric: 'limone', frame: 'nocciola' }, options: { lunghezza: '1', mensola: 'si', appeso: 'misto' } },
+  { id: 'pc', name: 'Postazione PC', base: 'pc', style: 'moderno', colors: { fabric: 'crema', frame: 'ardesia' }, options: { monitor: 'uno', computer: 'terra', accessori: 'casse', gambe: 'pannelli' } },
+  { id: 'gaming', name: 'Poltrona gaming', base: 'gaming', style: 'moderno', colors: { fabric: 'ardesia', frame: 'lilla' }, options: { schienale: 'alto', base: 'ruote', braccioli: 'si', cuscini: 'entrambi' } },
+  { id: 'strumento', name: 'Strumenti', base: 'strumento', style: 'classico', colors: { fabric: 'rosa', frame: 'cacao' }, options: { tipo: 'pianoforte', variante: 'aperto', accanto: 'sgabello' } },
+  { id: 'split', name: 'Split', base: 'split', style: 'moderno', colors: { fabric: 'cielo', frame: 'crema' }, options: { misura: 'piccolo', alette: 'chiuse', lucina: 'accesa', tubo: 'nascosto' } },
+  { id: 'termosifone', name: 'Termosifone', base: 'termosifone', style: 'classico', colors: { fabric: 'menta', frame: 'crema' }, options: { elementi: '10', forma: 'colonne', valvola: 'destra', asciugamano: 'no' } },
   // Struttura (si agganciano alle pareti: vedi walls.ts)
   { id: 'porta', name: 'Porta', base: 'porta', style: 'moderno', colors: { fabric: 'crema', frame: 'nocciola' }, options: { larghezza: '1', anta: 'pannelli', maniglia: 'leva', apertura: 'chiusa' } },
   { id: 'finestra', name: 'Finestra', base: 'finestra', style: 'moderno', colors: { fabric: 'pesca', frame: 'crema' }, options: { larghezza: '2', ante: 'due', davanzale: 'si', tende: 'laterali' } },
@@ -89,15 +93,4 @@ export function findPreset(id: string): Preset | undefined {
 /** La voce del catalogo di una base (serve a "Come da catalogo" nel pannello). */
 export function presetForBase(base: string): Preset | undefined {
   return PRESETS.find((p) => p.spec.base === base);
-}
-
-/** Le schede del catalogo con le loro voci, nell'ordine della barra. */
-export const CATALOG_TABS: readonly { name: string; presets: readonly Preset[] }[] = CATEGORIES.map((name) => ({
-  name,
-  presets: PRESETS.filter((p) => findBase(p.spec.base)?.category === name),
-}));
-
-// Ogni voce deve stare in una scheda: se una base ha una categoria sconosciuta, meglio accorgersene subito.
-for (const p of PRESETS) {
-  if (!CATALOG_TABS.some((t) => t.presets.includes(p))) throw new Error(`Preset "${p.id}": categoria sconosciuta`);
 }

@@ -10,7 +10,6 @@ import type { BaseDef } from '../types';
 export const comodino: BaseDef = {
   id: 'comodino',
   name: 'Comodino',
-  category: 'Dormire',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Frontali' },

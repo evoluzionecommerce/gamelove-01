@@ -21,7 +21,6 @@ const OPEN_ANGLE = 1.25;
 export const porta: BaseDef = {
   id: 'porta',
   name: 'Porta',
-  category: 'Struttura',
   styled: true,
   wall: { blocksFloor: true },
   colorSlots: [

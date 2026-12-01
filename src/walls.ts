@@ -4,10 +4,12 @@
 // scorrono lungo di essa. Qui si decide:
 // - quale parete corrisponde a quale rotazione del modello (l'orientamento lo
 //   decide la parete, non la rotazione libera);
-// - quali celle occupa un elemento a parete: le sue "celle di muro" (due
-//   elementi sullo stesso pezzo di muro non si sovrappongono, quale che sia
-//   la loro altezza) e, per la porta (e lo specchio da terra), anche le celle
-//   del pavimento davanti (lì non si posano mobili);
+// - quali celle occupa un elemento a parete: le sue "celle di muro", una per
+//   ogni fascia di altezza che copre (bassa, media, alta: due elementi sullo
+//   stesso pezzo di muro si scontrano solo se hanno una fascia in comune, così
+//   un termosifone sta sotto una finestra e uno split sopra un quadro) e, per
+//   la porta (e lo specchio da terra), anche le celle del pavimento davanti
+//   (lì non si posano mobili);
 // - verso quale parete e in che punto porta il dito o il mouse.
 // Niente disegno qui: i modelli stanno in furniture/bases/ (porta.ts, finestra.ts, quadro.ts...).
 import * as THREE from 'three';
@@ -26,6 +28,15 @@ export type WallSide = 'left' | 'right';
  * sinistra sono tre quarti di giro (il davanti guarda verso +x).
  */
 const ROTATION_OF: Record<WallSide, Rotation> = { right: 0, left: 3 };
+
+/**
+ * Le fasce di altezza del muro (alto 3): bassa fino a circa 0,9 (termosifone,
+ * specchio da terra), media fino a circa 2,3 (quadri, TV, mensole, applique,
+ * orologio, domotica), alta sopra (split dell'aria condizionata). Porte e
+ * finestre ne prendono più d'una.
+ */
+export type WallBand = 'bassa' | 'media' | 'alta';
+export const WALL_BANDS: readonly WallBand[] = ['bassa', 'media', 'alta'];
 
 /** Un posto su una parete: quale parete e la prima cella occupata lungo il muro. */
 export interface WallSpot {
@@ -107,7 +118,8 @@ export function wallCells(spec: FurnitureSpec, rotation: Rotation, floorCells: C
   const side = wallSideOf(rotation);
   const rules = findBase(spec.base)?.wall;
   if (!side || !rules) return [];
-  const wall = floorCells.map((c) => ({ x: c.x, z: c.z, wall: side }));
+  const bands = rules.bands === undefined ? WALL_BANDS : typeof rules.bands === 'function' ? rules.bands(spec.options) : rules.bands;
+  const wall = floorCells.flatMap((c) => bands.map((band) => ({ x: c.x, z: c.z, wall: side, band })));
   const blocks = typeof rules.blocksFloor === 'function' ? rules.blocksFloor(spec.options) : rules.blocksFloor;
   return blocks ? [...wall, ...floorCells] : wall;
 }

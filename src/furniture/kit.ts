@@ -184,6 +184,22 @@ export class Kit {
   }
 
   /**
+   * Raccoglie in un gruppo i pezzi disegnati dall'indice `start` in poi
+   * (`kit.parts.length` prima di disegnarli), con il perno in (x, y, z) e
+   * girato di `turn` intorno all'asse verticale. I pezzi erano già disegnati
+   * con le misure che partono dal perno. Restituisce il gruppo, così si può
+   * anche inclinare (schienali, chitarre, monitor girati verso il centro).
+   */
+  gather(start: number, x: number, y: number, z: number, turn = 0): THREE.Group {
+    const group = new THREE.Group();
+    group.add(...this.parts.splice(start));
+    group.position.set(x, y, z);
+    group.rotation.y = turn;
+    this.parts.push(group);
+    return group;
+  }
+
+  /**
    * Chiazza di luce sul pavimento davanti a una finestra: un rettangolo largo
    * `w` che parte dal muro (`z0`) e si allunga di `d` verso la stanza,
    * sfumando. Costa pochissimo (un solo rettangolo trasparente, niente luci vere).

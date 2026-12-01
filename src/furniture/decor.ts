@@ -145,3 +145,30 @@ export function tableLamp(kit: Kit, s: StyleRules, x: number, y: number, z: numb
   }
   lampShade(kit, s, 'cono', 0.12, 0.15, shade, x, y + h - 0.15, z);
 }
+
+/**
+ * Una giacca appesa a un gancio in (x, yTop, z): spalle, corpo e colletto,
+ * girata di `turn` (0 = il davanti verso +z). Serve ad appendiabiti e attaccapanni.
+ */
+export function coat(kit: Kit, x: number, yTop: number, z: number, c: Tones, turn = 0, long = 0.62): void {
+  const parts: ReturnType<Kit['rbox']>[] = [];
+  const sx = Math.sin(turn);
+  const cz = Math.cos(turn);
+  const at = (dx: number, dz: number): [number, number] => [x + dx * cz + dz * sx, z - dx * sx + dz * cz];
+  // Spalle (strette in cima), corpo che si allarga un poco, colletto e due bottoni.
+  const [ax, az] = at(0, 0);
+  parts.push(kit.rbox(0.26, 0.1, 0.1, c.main, ax, yTop - 0.12, az, 0.04));
+  parts.push(kit.rbox(0.3, long - 0.12, 0.09, c.main, ax, yTop - long, az, 0.035));
+  const [bx, bz] = at(0, 0.05);
+  parts.push(kit.rbox(0.12, 0.08, 0.02, c.dark, bx, yTop - 0.11, bz, 0.008));
+  parts.push(kit.rbox(0.025, long - 0.2, 0.012, c.deep, bx, yTop - long + 0.06, bz, 0.004));
+  for (const p of parts) p.rotation.y = turn;
+}
+
+/** Un cappello (cupola e tesa) appoggiato a quota `y`; `hook` = appeso inclinato a un gancio. */
+export function hat(kit: Kit, x: number, y: number, z: number, c: Tones, hook = false): void {
+  const brim = kit.cylinder(0.14, 0.14, 0.015, c.dark, x, y, z, 16);
+  const crown = kit.cylinder(0.08, 0.09, 0.09, c.main, x, y + 0.012, z, 14);
+  const band = kit.cylinder(0.091, 0.091, 0.022, c.deep, x, y + 0.014, z, 14);
+  if (hook) for (const p of [brim, crown, band]) p.rotation.x = 0.5;
+}

@@ -9,7 +9,6 @@ import type { BaseDef } from '../types';
 export const sedia: BaseDef = {
   id: 'sedia',
   name: 'Sedia',
-  category: 'Sedute',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Seduta' },

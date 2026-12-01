@@ -17,9 +17,8 @@ const DEPTH = 0.24;
 export const mensola: BaseDef = {
   id: 'mensola',
   name: 'Mensola',
-  category: 'Decorazioni',
   styled: true,
-  wall: { blocksFloor: false },
+  wall: { blocksFloor: false, bands: ['media'] },
   colorSlots: [
     { id: 'frame', label: 'Ripiano' },
     { id: 'fabric', label: 'Oggetti' },

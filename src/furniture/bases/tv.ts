@@ -23,9 +23,8 @@ const GAP = 0.03;
 export const tv: BaseDef = {
   id: 'tv',
   name: 'TV',
-  category: 'Tecnologia',
   styled: true,
-  wall: { blocksFloor: false },
+  wall: { blocksFloor: false, bands: ['media'] },
   colorSlots: [
     { id: 'fabric', label: 'Immagine' },
     { id: 'frame', label: 'Cornice' },

@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { buildFurniture, furnitureBounds } from './furniture/builder';
 import { LIGHT_PATCH } from './furniture/kit';
 import { findBase } from './furniture/bases';
-import { CATALOG_TABS } from './furniture/presets';
+import { CATALOG_ROOMS, type RoomIcon } from './furniture/catalog';
 import { footprintOf, optionAllowed, specKey } from './furniture/spec';
 import { STYLE_IDS, STYLES } from './furniture/styles';
 import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
@@ -53,8 +53,46 @@ const ACTION_ICONS = {
   ),
 };
 
-/** Le voci del Deposito usano il tasto dopo l'ultima scheda del catalogo. */
-const DEPOT_KEY = CATALOG_TABS.length + 1;
+/** Le voci del Deposito usano il tasto dopo l'ultima stanza del catalogo. */
+const DEPOT_KEY = CATALOG_ROOMS.length + 1;
+
+/** Dove si ricorda l'ultima stanza aperta del catalogo. */
+const ROOM_KEY = 'gamelove-01:catalogo-stanza';
+
+/** Le icone delle stanze del catalogo (stesso stile delle altre). */
+const ROOM_ICONS: Record<RoomIcon, string> = {
+  soggiorno: icon(
+    `<path d="M5.5 11V8.5A2.5 2.5 0 0 1 8 6h8a2.5 2.5 0 0 1 2.5 2.5V11" ${ICON_LINE}/>` +
+      `<path d="M3.5 12a1.5 1.5 0 0 1 3 0v2.5h11V12a1.5 1.5 0 0 1 3 0v5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" fill="${paletteCss('rosa')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M6 18v2M18 18v2" ${ICON_LINE}/>`,
+  ),
+  camera: icon(
+    `<path d="M3.5 18.5V6M3.5 14h17v4.5" ${ICON_LINE}/>` +
+      `<path d="M8.5 14v-3a1.5 1.5 0 0 1 1.5-1.5h8.5a2 2 0 0 1 2 2V14" fill="${paletteCss('cielo')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<rect x="4.5" y="10" width="3.5" height="3" rx="1.2" fill="${paletteCss('crema')}" stroke="currentColor" stroke-width="1.6"/>`,
+  ),
+  cucina: icon(
+    `<path d="M5 10h14v7.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5z" fill="${paletteCss('pesca')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M3 10h18M2.5 12.5H5M19 12.5h2.5M9 4.5c0 1.5 1 1.5 1 3M13.5 4.5c0 1.5 1 1.5 1 3" ${ICON_LINE}/>`,
+  ),
+  bagno: icon(
+    `<path d="M3.5 11.5h17v2a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-5z" fill="${paletteCss('menta')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M6.5 11.5V6a2 2 0 0 1 3.8-.9M7.5 18.5 6.5 20.5M16.5 18.5l1 2" ${ICON_LINE}/>`,
+  ),
+  studio: icon(
+    `<rect x="4" y="4.5" width="16" height="10" rx="1.8" fill="${paletteCss('lilla')}" stroke="currentColor" stroke-width="2"/>` +
+      `<path d="M12 14.5v4M8 19.5h8" ${ICON_LINE}/>`,
+  ),
+  decorazioni: icon(
+    `<rect x="4" y="4" width="16" height="16" rx="2" fill="${paletteCss('crema')}" stroke="currentColor" stroke-width="2"/>` +
+      `<path d="M4.5 17 9.5 11.5l3.5 3.5 2-2 4.5 4.5" fill="${paletteCss('salvia')}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>` +
+      `<circle cx="15.5" cy="8.5" r="1.8" fill="${paletteCss('limone')}" stroke="currentColor" stroke-width="1.4"/>`,
+  ),
+  casa: icon(
+    `<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="${paletteCss('limone')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M10 20v-5h4v5" ${ICON_LINE}/>`,
+  ),
+};
 
 const TOOL_ICONS = {
   rotate: ACTION_ICONS.rotate,
@@ -113,70 +151,114 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   helpToggle.addEventListener('click', () => setHelpOpen(!help.classList.contains('open')));
   document.body.appendChild(help);
 
-  // ---------- Barra del catalogo: schede per categoria, sotto le loro voci ----------
-  // Si vede una scheda alla volta. Le voci del catalogo esistono sempre (così
-  // le icone restano pronte); si mostrano solo quelle della scheda aperta.
-  // L'ultima scheda è il Deposito: i mobili riposti, con le loro scelte.
+  // ---------- Barra del catalogo: stanze, e dentro gruppi per tipo ----------
+  // Primo livello: le stanze (più il Deposito), una fila di pulsanti. Secondo
+  // livello: i gruppi della stanza aperta, ognuno col suo titoletto, dentro la
+  // lista che scorre (di lato su desktop, in giù sul telefono).
+  // C'è UN pulsante per voce del catalogo (così l'icona si disegna una volta);
+  // aprendo una stanza i pulsanti vanno nei suoi gruppi.
   const bar = document.createElement('div');
   bar.className = 'catalog';
   const buttons = new Map<string, HTMLButtonElement>();
 
   const shop = document.createElement('div');
   shop.className = 'shop';
-  const tabsRow = document.createElement('div');
-  tabsRow.className = 'tabs';
+  const roomsRow = document.createElement('div');
+  roomsRow.className = 'rooms';
   const shelf = document.createElement('div');
   shelf.className = 'shelf';
+  const groupsBox = document.createElement('div');
+  groupsBox.className = 'groups';
   const depot = document.createElement('div');
   depot.className = 'depot';
-  shelf.appendChild(depot);
-  shop.append(tabsRow, shelf);
+  shelf.append(groupsBox, depot);
+  shop.append(roomsRow, shelf);
   bar.appendChild(shop);
 
+  // Su desktop la lista scorre di lato: la rotella del mouse la fa scorrere.
+  shelf.addEventListener(
+    'wheel',
+    (event) => {
+      if (compactQuery.matches || event.deltaX !== 0 || shelf.scrollWidth <= shelf.clientWidth) return;
+      shelf.scrollLeft += event.deltaY;
+      event.preventDefault();
+    },
+    { passive: false },
+  );
+
   const tabButtons: HTMLButtonElement[] = [];
-  const depotIndex = CATALOG_TABS.length;
-  let openTab = 0;
+  const depotIndex = CATALOG_ROOMS.length;
+  const savedRoom = CATALOG_ROOMS.findIndex((r) => r.id === readSaved(ROOM_KEY));
+  let openTab = -1;
   const showTab = (index: number) => {
+    const changed = index !== openTab;
     openTab = index;
     tabButtons.forEach((t, i) => t.classList.toggle('open', i === index));
-    const visible = new Set(CATALOG_TABS[index]?.presets.map((p) => p.id) ?? []);
-    for (const [id, btn] of buttons) btn.hidden = !visible.has(id);
     depot.hidden = index !== depotIndex;
+    groupsBox.hidden = index === depotIndex;
+    const room = CATALOG_ROOMS[index];
+    if (!room || !changed) return;
+    writeSaved(ROOM_KEY, room.id);
+    groupsBox.replaceChildren(
+      ...room.groups.map((g) => {
+        const section = document.createElement('section');
+        section.className = 'group';
+        const title = document.createElement('div');
+        title.className = 'group-title';
+        title.textContent = g.name;
+        const items = document.createElement('div');
+        items.className = 'group-items';
+        items.append(...g.presets.map((p) => buttons.get(p.id)!));
+        section.append(title, items);
+        return section;
+      }),
+    );
+    if (room.comingSoon) {
+      const soon = document.createElement('div');
+      soon.className = 'coming-soon';
+      soon.textContent = room.comingSoon;
+      groupsBox.appendChild(soon);
+    }
+    shelf.scrollTo({ left: 0, top: 0 });
   };
-  /** In quale scheda sta un preset (-1 se in nessuna). */
-  const tabOf = (presetId: string | null) => CATALOG_TABS.findIndex((t) => t.presets.some((p) => p.id === presetId));
+  /** La stanza da aprire per un preset: quella aperta se lo contiene, se no la prima che lo ha (-1 se nessuna). */
+  const tabOf = (presetId: string | null) => {
+    if (CATALOG_ROOMS[openTab]?.presets.some((p) => p.id === presetId)) return openTab;
+    return CATALOG_ROOMS.findIndex((r) => r.presets.some((p) => p.id === presetId));
+  };
 
-  const makeTab = (name: string, i: number) => {
+  const makeTab = (name: string, short: string, iconSvg: string, i: number) => {
     const t = document.createElement('button');
-    t.className = 'tab';
+    t.className = 'room';
     t.title = `${name} - tasto ${i + 1}`;
-    t.innerHTML = `<span class="tab-key">${i + 1}</span>${name}`;
+    t.setAttribute('aria-label', name);
+    t.innerHTML = `${iconSvg}<span class="room-name">${name}</span><span class="room-short">${short}</span><span class="tab-key">${i + 1}</span>`;
     t.addEventListener('click', () => showTab(i));
-    tabsRow.appendChild(t);
+    roomsRow.appendChild(t);
     tabButtons.push(t);
     return t;
   };
 
-  CATALOG_TABS.forEach((tab, i) => {
-    makeTab(tab.name, i);
-    for (const preset of tab.presets) {
+  for (const room of CATALOG_ROOMS) {
+    for (const preset of room.presets) {
+      if (buttons.has(preset.id)) continue;
       const btn = makeItemButton(thumbnailer, preset.spec, preset.name);
       btn.title = preset.name;
       btn.addEventListener('click', () => {
         placement.selectPreset(preset.id);
         closeDrawer();
       });
-      shelf.insertBefore(btn, depot);
       buttons.set(preset.id, btn);
     }
-  });
-  const depotTab = makeTab('Deposito', depotIndex);
+  }
+  CATALOG_ROOMS.forEach((room, i) => makeTab(room.name, room.short, ROOM_ICONS[room.icon], i));
+  const depotTab = makeTab('Deposito', 'Deposito', TOOL_ICONS.depot, depotIndex);
   depotTab.classList.add('depot-tab');
   depotTab.title = `Deposito: i mobili riposti - tasto ${DEPOT_KEY}`;
   const depotCount = document.createElement('span');
   depotCount.className = 'tab-count';
   depotTab.appendChild(depotCount);
-  showTab(0);
+  showTab(Math.max(0, savedRoom));
 
   /** Disegna le voci del Deposito (solo quando cambia il suo contenuto). */
   let depotDrawn = '';
@@ -250,8 +332,8 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   // mobili (con il Deposito) oppure i colori. Lo aprono i pulsanti in fondo.
   type Drawer = 'shop' | 'depot' | 'colors' | null;
   let drawer: Drawer = null;
-  /** L'ultima scheda dei mobili aperta (per tornarci da "Mobili" dopo il Deposito). */
-  let lastShopTab = 0;
+  /** L'ultima stanza aperta (per tornarci da "Mobili" dopo il Deposito). */
+  let lastShopTab = openTab;
   const dock = document.createElement('div');
   dock.className = 'dock';
   const makeDockButton = (iconSvg: string, label: string, which: Exclude<Drawer, null>) => {
@@ -280,7 +362,6 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     }
     bar.classList.toggle('open-shop', which === 'shop' || which === 'depot');
     bar.classList.toggle('open-colors', which === 'colors');
-    if (which === 'shop' || which === 'depot') showTab(openTab);
     dockShop.classList.toggle('active', which === 'shop');
     dockDepot.classList.toggle('active', which === 'depot');
     dockColors.classList.toggle('active', which === 'colors');
@@ -290,7 +371,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   function closeDrawer(): void {
     if (drawer) openDrawer(null);
   }
-  // Cambiando scheda dentro il cassetto, il pulsante giusto in fondo si accende.
+  // Cambiando stanza dentro il cassetto, il pulsante giusto in fondo si accende.
   tabButtons.forEach((t, i) =>
     t.addEventListener('click', () => {
       if (i !== depotIndex) lastShopTab = i;
@@ -310,8 +391,8 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   const actions = createActionBar(placement);
   const panel = createCustomPanel(placement, thumbnailer);
 
-  // Scorciatoie: 1-5 aprono una scheda e prendono la sua prima voce; premendo
-  // di nuovo lo stesso numero si passa alla voce dopo. Il 6 fa lo stesso con
+  // Scorciatoie: 1-7 aprono una stanza e prendono la sua prima voce; premendo
+  // di nuovo lo stesso numero si passa alla voce dopo. L'8 fa lo stesso con
   // il Deposito. P il pennello.
   let heldPreset: string | null = null;
   let heldStored: number | null = null;
@@ -319,9 +400,9 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   window.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const n = Number(event.key);
-    if (Number.isInteger(n) && n >= 1 && n <= CATALOG_TABS.length) {
-      const list = CATALOG_TABS[n - 1].presets;
-      const here = list.findIndex((p) => p.id === heldPreset);
+    if (Number.isInteger(n) && n >= 1 && n <= CATALOG_ROOMS.length) {
+      const list = CATALOG_ROOMS[n - 1].presets;
+      const here = openTab === n - 1 ? list.findIndex((p) => p.id === heldPreset) : -1;
       showTab(n - 1);
       closeDrawer();
       placement.selectPreset(list[(here + 1) % list.length].id);
@@ -341,7 +422,8 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     wasEditing = !!state.editing;
     document.body.classList.toggle('has-tool', state.tool !== 'idle');
     toolbar.update(state);
-    // Preso un mobile dal catalogo (anche con un clic), si apre la sua scheda.
+    // Preso un mobile dal catalogo (anche con un tasto), si apre la sua stanza
+    // (resta quella aperta, se lo contiene).
     if (state.presetId !== heldPreset) {
       heldPreset = state.presetId;
       const tab = tabOf(state.presetId);
@@ -425,6 +507,23 @@ function makeItemButton(thumbnailer: Thumbnailer, spec: FurnitureSpec, name: str
   btn.querySelector('img')!.src = thumbnailer.render(spec);
   btn.querySelector('.name')!.textContent = name;
   return btn;
+}
+
+/** Legge un valore ricordato dal browser (niente se non si può). */
+function readSaved(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeSaved(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Senza memoria del browser si ricorda solo finché la pagina è aperta.
+  }
 }
 
 function divider(): HTMLSpanElement {
@@ -533,7 +632,7 @@ function mouseHelpText(state: PlacementState): string {
   }
   return [
     '<div class="title">Arreda la stanza</div>',
-    row(`1-${CATALOG_TABS.length}`, 'scegli una scheda; di nuovo: il mobile dopo'),
+    row(`1-${CATALOG_ROOMS.length}`, 'scegli una stanza; di nuovo: il mobile dopo'),
     row(String(DEPOT_KEY), 'il Deposito, i mobili riposti'),
     row('Clic', 'su un mobile per selezionarlo'),
     row('Colori', 'scegli un colore e dipingi mobili, pavimento e pareti'),
@@ -813,7 +912,9 @@ function panelHtml(spec: FurnitureSpec, base: BaseDef, info: EditInfo, state: Pl
     parts.push(row('Stile', STYLE_IDS.map((id) => chip(`data-style="${id}"`, STYLES[id].name, spec.style === id)).join('')));
   }
   for (const slot of base.slots) {
-    const chips = slot.options.map((o) => {
+    // Le opzioni segnate `hideWhenOff` non si mostrano proprio quando non si possono scegliere.
+    const shown = slot.options.filter((o) => !o.hideWhenOff || optionAllowed(o, spec.options));
+    const chips = shown.map((o) => {
       const allowed = optionAllowed(o, spec.options);
       const fits = !info.unfit.includes(`${slot.id}=${o.id}`);
       const active = spec.options[slot.id] === o.id;

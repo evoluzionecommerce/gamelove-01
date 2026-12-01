@@ -10,7 +10,6 @@ import type { BaseDef } from '../types';
 export const radio: BaseDef = {
   id: 'radio',
   name: 'Radio e giradischi',
-  category: 'Tecnologia',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Apparecchio' },

@@ -13,9 +13,8 @@ const BODY_T = 0.06;
 export const orologio: BaseDef = {
   id: 'orologio',
   name: 'Orologio',
-  category: 'Decorazioni',
   styled: true,
-  wall: { blocksFloor: false },
+  wall: { blocksFloor: false, bands: ['media'] },
   colorSlots: [
     { id: 'frame', label: 'Cassa' },
     { id: 'fabric', label: 'Quadrante' },

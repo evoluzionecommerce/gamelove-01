@@ -13,7 +13,6 @@ const MIRROR = lighter(paletteHex('cielo'), 0.45);
 export const armadio: BaseDef = {
   id: 'armadio',
   name: 'Armadio',
-  category: 'Contenitori',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Frontali' },

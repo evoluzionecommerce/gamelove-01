@@ -139,8 +139,12 @@ body {
 }
 
 .catalog .name {
+  max-width: 100%;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
   color: #5a4a3d;
 }
 
@@ -158,23 +162,25 @@ body {
   color: #c4ae96;
 }
 
-/* Catalogo dei mobili: una fila di schede (le categorie) e sotto le voci della scheda aperta */
+/* Catalogo dei mobili: una fila di stanze (primo livello) e sotto i gruppi della stanza aperta */
 .catalog .shop {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
-.catalog .tabs {
+.catalog .rooms {
   display: flex;
   gap: 4px;
 }
 
-.catalog .tab {
+.catalog .room {
+  position: relative;
   display: flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 3px 9px 4px;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 4px 7px;
   border: 2px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -189,12 +195,27 @@ body {
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.catalog .tab:hover {
+.catalog .room svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  opacity: 0.75;
+}
+
+.catalog .room.open svg {
+  opacity: 1;
+}
+
+.catalog .room-short {
+  display: none;
+}
+
+.catalog .room:hover {
   background: #fbf3e8;
   color: #8a7562;
 }
 
-.catalog .tab.open {
+.catalog .room.open {
   border-color: #f2c879;
   background: #fff1cf;
   color: #5a4a3d;
@@ -205,11 +226,63 @@ body {
   color: #c4ae96;
 }
 
-/* Le voci della scheda aperta: sempre larghe almeno tre mobili, così la barra non "salta" */
+/* Le voci della stanza aperta, divise in gruppi col titoletto: scorrono di lato.
+   Sempre larghe almeno tre mobili, così la barra non "salta". */
 .catalog .shelf {
   display: flex;
   gap: 8px;
   min-width: calc(80px * 3 + 8px * 2);
+  overflow-x: auto;
+  padding-top: 6px; /* spazio per la voce attiva che sale un po' */
+  margin-top: -6px;
+  scrollbar-width: thin;
+}
+
+.catalog .groups {
+  display: flex;
+  gap: 12px;
+}
+
+.catalog .groups[hidden] {
+  display: none;
+}
+
+.catalog .group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.catalog .group + .group {
+  padding-left: 12px;
+  border-left: 2px solid #f3e6d6;
+}
+
+.catalog .group-title {
+  padding-left: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #c4ae96;
+  white-space: nowrap;
+}
+
+.catalog .group-items {
+  display: flex;
+  gap: 8px;
+}
+
+.catalog .coming-soon {
+  display: flex;
+  align-items: center;
+  width: 150px;
+  padding: 8px 12px;
+  border: 2px dashed #f0e0cc;
+  border-radius: 16px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #a08c78;
 }
 
 .catalog .slot[hidden] {
@@ -265,7 +338,7 @@ body {
   display: none;
 }
 
-.catalog .tab.bump {
+.catalog .room.bump {
   animation: tab-bump 0.4s ease;
 }
 
@@ -922,10 +995,9 @@ body {
     justify-content: center;
   }
 
-  .catalog .tab {
+  .catalog .room {
     min-height: 44px;
-    align-items: center;
-    padding: 4px 12px;
+    padding: 4px 12px 4px 9px;
   }
 
   .catalog .swatches {
@@ -962,7 +1034,7 @@ body {
 
 @media (hover: none) {
   .catalog .slot:hover:not(.active),
-  .catalog .tab:hover:not(.open),
+  .catalog .room:hover:not(.open),
   .mem-btn:hover:not(:disabled),
   .chip:hover:not(:disabled):not(.active),
   .custom-close:hover,
@@ -975,7 +1047,7 @@ body {
     background: transparent;
   }
 
-  .catalog .tab:hover:not(.open) {
+  .catalog .room:hover:not(.open) {
     background: transparent;
     color: #b49d86;
   }
@@ -1207,7 +1279,8 @@ body {
     flex-direction: column;
     gap: 6px;
     max-width: none;
-    max-height: calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    /* Non più alto di due terzi dello schermo: sopra si vede ancora la stanza */
+    max-height: min(calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 66dvh);
     padding: 12px calc(12px + env(safe-area-inset-right)) 18px calc(12px + env(safe-area-inset-left));
     overflow: auto;
     overscroll-behavior: contain;
@@ -1231,28 +1304,106 @@ body {
     display: none;
   }
 
-  /* Le schede vanno a capo invece di scorrere di lato: si vedono tutte.
-     Strette quanto basta perché le otto (sette e il Deposito) stiano in due righe
-     su un telefono largo 375px. */
-  .catalog .tabs {
-    flex-wrap: wrap;
-    gap: 3px;
-    padding-bottom: 2px;
+  /* Primo livello: le stanze come pulsanti grandi con l'icona, in griglia
+     (su un telefono largo 375px quattro per riga, in orizzontale tutte in fila).
+     Restano ferme in alto; sotto scorre in giù la lista dei gruppi. */
+  .catalog.open-shop {
+    overflow: hidden;
   }
 
-  .catalog .tab {
-    min-height: 44px;
-    align-items: center;
-    padding: 4px 7px;
-    font-size: 10.5px;
-    letter-spacing: 0.01em;
+  .catalog .shop {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 8px;
   }
 
+  .catalog .rooms {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+    gap: 5px;
+    flex: 0 0 auto;
+  }
+
+  .catalog .room {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 54px;
+    padding: 5px 2px 4px;
+    border-radius: 14px;
+    background: #fbf3e8;
+    font-size: 11.5px;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #8a7562;
+  }
+
+  .catalog .room svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .catalog .room-name {
+    display: none;
+  }
+
+  .catalog .room-short {
+    display: block;
+  }
+
+  .catalog .room .tab-count {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+  }
+
+  /* Secondo livello: i gruppi uno sotto l'altro, col titoletto; la lista scorre in giù */
   .catalog .shelf {
+    flex-direction: column;
     min-width: 0;
-    overflow-x: auto;
-    padding-top: 6px; /* spazio per la voce attiva che sale un po' */
+    min-height: 0;
+    margin-top: 0;
+    padding-top: 2px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     scrollbar-width: none;
+  }
+
+  .catalog .groups {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .catalog .group + .group {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .catalog .group-title {
+    padding: 0 2px 2px;
+    font-size: 11px;
+  }
+
+  .catalog .group-items,
+  .catalog .depot {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 8px;
+    padding-top: 4px; /* spazio per la voce attiva che sale un po' */
+  }
+
+  .catalog .slot {
+    width: auto;
+  }
+
+  .catalog .name {
+    font-size: 11.5px;
+    letter-spacing: -0.01em;
+  }
+
+  .catalog .coming-soon {
+    width: auto;
   }
 
   .catalog .depot {
@@ -1260,7 +1411,12 @@ body {
     overflow: visible;
   }
 
+  .catalog .depot[hidden] {
+    display: none;
+  }
+
   .catalog .depot-empty {
+    grid-column: 1 / -1;
     width: auto;
     max-width: 320px;
     min-height: 96px;
@@ -1390,7 +1546,19 @@ body {
   .catalog {
     bottom: calc(58px + env(safe-area-inset-bottom));
   }
-}
+
+  /* Stanze in una riga sola, icona accanto al nome: resta più spazio ai mobili */
+  .catalog .room {
+    flex-direction: row;
+    gap: 5px;
+    min-height: 44px;
+    padding: 3px 4px;
+  }
+
+  .catalog .room svg {
+    width: 20px;
+    height: 20px;
+  }}
 
 /* Pulsanti della vista (zoom, centra): solo icona, il nome è nel fumetto */
 .mem-btn.mem-icon {
@@ -1399,4 +1567,25 @@ body {
 
 .mem-btn.mem-icon span {
   display: none;
+}
+
+/* Cassetto largo (telefono in orizzontale, tablet): i gruppi si affiancano e vanno a capo */
+@media (min-width: 560px) and (max-width: 820px), (min-width: 560px) and (max-height: 520px) {
+  .catalog .groups {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+
+  .catalog .group-items {
+    display: flex;
+  }
+
+  .catalog .group-items .slot {
+    width: 86px;
+  }
+
+  .catalog .coming-soon {
+    max-width: 260px;
+  }
 }

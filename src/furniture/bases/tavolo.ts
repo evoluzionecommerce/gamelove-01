@@ -19,7 +19,6 @@ const HEIGHT = 0.74;
 export const tavolo: BaseDef = {
   id: 'tavolo',
   name: 'Tavolo',
-  category: 'Tavoli',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Piano' },

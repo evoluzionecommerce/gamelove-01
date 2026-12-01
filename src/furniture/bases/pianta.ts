@@ -14,7 +14,6 @@ const SCALE: Record<string, number> = { piccola: 0.7, media: 1, grande: 1.3 };
 export const pianta: BaseDef = {
   id: 'pianta',
   name: 'Pianta',
-  category: 'Decorazioni',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Pianta' },

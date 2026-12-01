@@ -5,6 +5,7 @@ import type { Kit } from './kit';
 import type { StyleRules } from './styles';
 import type { Tones } from '../palette';
 import type { Layer } from '../layers';
+import type { WallBand } from '../walls';
 
 /** I due stili trasversali. */
 export type StyleId = 'moderno' | 'classico';
@@ -41,6 +42,11 @@ export interface OptionDef {
    * se gli altri slot hanno questi valori (es. { posti: "3" }).
    */
   onlyIf?: Record<string, string>;
+  /**
+   * Vero = quando la regola `onlyIf` non è rispettata, il pannello non la
+   * mostra nemmeno spenta (es. le varianti degli altri strumenti musicali).
+   */
+  hideWhenOff?: boolean;
 }
 
 /** Uno slot: una "domanda" sul mobile con le sue risposte possibili. */
@@ -79,8 +85,6 @@ export interface Footprint {
 export interface BaseDef {
   id: string;
   name: string;
-  /** Scheda del catalogo in cui compare (uno dei nomi di `CATEGORIES` in presets.ts). */
-  category: string;
   slots: SlotDef[];
   /** Quali slot colore usa e come si chiamano nel pannello. Il primo è quello del pennello. */
   colorSlots: { id: ColorSlotId; label: string }[];
@@ -94,7 +98,15 @@ export interface BaseDef {
    * solo se è alto fino a terra): un valore fisso o una regola sulle scelte.
    * Il modello si costruisce con il "dietro" (z = -depth/2) contro il muro.
    */
-  wall?: { blocksFloor: boolean | ((options: Record<string, string>) => boolean) };
+  wall?: {
+    blocksFloor: boolean | ((options: Record<string, string>) => boolean);
+    /**
+     * Le fasce di altezza del muro che occupa (vedi `WallBand` in walls.ts):
+     * due elementi sullo stesso pezzo di muro si scontrano solo se hanno una
+     * fascia in comune. Se manca, tutte e tre (porte, finestre alte...).
+     */
+    bands?: WallBand[] | ((options: Record<string, string>) => WallBand[]);
+  };
   /**
    * Lo strato in cui sta, se non è quello normale dei mobili (regole in
    * layers.ts). Es. il tappeto sta nello strato "sotto": i mobili si posano

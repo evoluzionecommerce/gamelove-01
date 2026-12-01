@@ -19,7 +19,6 @@ const HEADBOARD_HEIGHT: Record<string, number> = { nessuna: 0, bassa: 0.78, alta
 export const letto: BaseDef = {
   id: 'letto',
   name: 'Letto',
-  category: 'Dormire',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Tessuto' },

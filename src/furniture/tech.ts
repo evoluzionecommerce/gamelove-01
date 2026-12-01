@@ -326,3 +326,77 @@ export function smartSpeaker(kit: Kit, s: StyleRules, x: number, y: number, z: n
   kit.rbox(0.14, 0.025, 0.13, darker(paletteHex('nocciola'), 0.2), x, y + 0.13, z, 0.01);
   kit.lit(0.7, () => kit.ball(0.012, paletteHex('cielo'), x, y + 0.04, z + 0.06, 6));
 }
+
+/**
+ * Un monitor da scrivania appoggiato a quota `y`, largo `w`: piedino, collo e
+ * schermo acceso (paesaggio). Moderno: cornice sottile scura. Classico: il
+ * monitor "di una volta", color crema e spesso dietro. `turn` lo gira un po'
+ * verso il centro (monitor doppio).
+ */
+export function monitor(kit: Kit, s: StyleRules, w: number, x: number, y: number, z: number, turn = 0): void {
+  const h = w * 0.58;
+  const start = kit.parts.length;
+  const body = s.finials ? paletteHex('crema') : DEVICE;
+  if (s.finials) {
+    kit.rbox(0.22, 0.03, 0.18, body, 0, y, 0, 0.01);
+    kit.rbox(w * 0.7, h * 0.8, 0.26, darker(body, 0.08), 0, y + 0.05, -0.12, 0.04); // la "schiena" del tubo
+    kit.rbox(w + 0.06, h + 0.06, 0.06, body, 0, y + 0.04, 0.02, 0.02);
+    screen(kit, 'paesaggio', w, h, 0, y + 0.07, 0.05, tonesOf('salvia'));
+  } else {
+    kit.rbox(0.2, 0.015, 0.14, body, 0, y, 0, 0.006);
+    kit.rbox(0.04, 0.16, 0.025, body, 0, y + 0.015, -0.03, 0.006);
+    kit.rbox(w + 0.02, h + 0.02, 0.025, body, 0, y + 0.12, -0.005, 0.006);
+    screen(kit, 'paesaggio', w, h, 0, y + 0.13, 0.008, tonesOf('cielo'));
+  }
+  // Tutto il monitor girato intorno al suo piedino.
+  kit.gather(start, x, 0, z, turn);
+}
+
+/** Tastiera e mouse appoggiati a quota `y`, centrati in (x, z). */
+export function keyboard(kit: Kit, s: StyleRules, x: number, y: number, z: number): void {
+  const body = s.finials ? paletteHex('crema') : DEVICE;
+  kit.rbox(0.44, 0.022, 0.14, body, x, y, z, 0.006);
+  kit.rbox(0.4, 0.008, 0.1, s.finials ? darker(body, 0.12) : lighter(DEVICE, 0.25), x, y + 0.022, z, 0.002);
+  const mouse = kit.ball(0.035, body, x + 0.32, y + 0.012, z, 8);
+  mouse.scale.set(0.8, 0.45, 1.2);
+}
+
+/**
+ * Il computer fisso (la "torre") con la base a quota `y`, il davanti verso +z.
+ * Moderno: scuro con una striscia di luce colorata. Classico: color crema con
+ * il lettore di dischetti.
+ */
+export function tower(kit: Kit, s: StyleRules, x: number, y: number, z: number, c: Tones): void {
+  if (s.finials) {
+    const body = paletteHex('crema');
+    kit.rbox(0.2, 0.44, 0.44, body, x, y, z, 0.015);
+    kit.rbox(0.13, 0.02, 0.01, darker(body, 0.3), x, y + 0.36, z + 0.222, 0.003);
+    kit.rbox(0.13, 0.02, 0.01, darker(body, 0.3), x, y + 0.31, z + 0.222, 0.003);
+    kit.lit(0.7, () => kit.ball(0.01, paletteHex('menta'), x + 0.06, y + 0.1, z + 0.222, 6));
+    return;
+  }
+  kit.rbox(0.2, 0.46, 0.44, DEVICE, x, y, z, 0.01);
+  kit.lit(0.7, () => {
+    kit.rbox(0.012, 0.36, 0.008, c.light, x - 0.07, y + 0.05, z + 0.222, 0.002);
+    kit.ball(0.012, c.light, x + 0.05, y + 0.4, z + 0.222, 6);
+  });
+}
+
+/** Portatile aperto appoggiato a quota `y`, lo schermo acceso verso +z. */
+export function laptop(kit: Kit, s: StyleRules, x: number, y: number, z: number, turn = 0): void {
+  const start = kit.parts.length;
+  const body = s.finials ? lighter(DEVICE, 0.55) : lighter(DEVICE, 0.25);
+  kit.rbox(0.36, 0.018, 0.24, body, 0, 0, 0, 0.008);
+  kit.rbox(0.3, 0.004, 0.12, darker(body, 0.2), 0, 0.018, -0.02, 0.002);
+  const lid = kit.rbox(0.36, 0.24, 0.014, body, 0, 0, 0, 0.006);
+  lid.geometry.translate(0, 0, -0.007);
+  lid.position.set(0, 0.018, -0.115);
+  lid.rotation.x = -0.25;
+  kit.lit(0.5, () => {
+    const glass = kit.rbox(0.32, 0.2, 0.004, tonesOf('cielo').light, 0, 0, 0, 0.002);
+    glass.geometry.translate(0, 0.02, 0.002);
+    glass.position.set(0, 0.018, -0.115);
+    glass.rotation.x = -0.25;
+  });
+  kit.gather(start, x, y, z, turn);
+}

@@ -14,7 +14,6 @@ const HEIGHT = 0.5;
 export const mobiletv: BaseDef = {
   id: 'mobiletv',
   name: 'Mobile TV',
-  category: 'Tecnologia',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Frontali' },

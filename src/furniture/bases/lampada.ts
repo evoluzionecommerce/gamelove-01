@@ -11,7 +11,6 @@ const SHADE_H = 0.28;
 export const lampada: BaseDef = {
   id: 'lampada',
   name: 'Lampada',
-  category: 'Decorazioni',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Paralume' },

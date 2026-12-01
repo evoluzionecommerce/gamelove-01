@@ -21,9 +21,8 @@ type Shape = 'rettangolare' | 'tondo' | 'arco';
 export const specchio: BaseDef = {
   id: 'specchio',
   name: 'Specchio',
-  category: 'Decorazioni',
   styled: true,
-  wall: { blocksFloor: (o) => o.misura === 'terra' },
+  wall: { blocksFloor: (o) => o.misura === 'terra', bands: (o) => (o.misura === 'terra' ? ['bassa', 'media'] : ['media']) },
   colorSlots: [
     { id: 'frame', label: 'Cornice' },
     { id: 'fabric', label: 'Riflesso' },

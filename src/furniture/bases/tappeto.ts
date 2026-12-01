@@ -25,7 +25,6 @@ const SIZES: Record<string, [number, number]> = {
 export const tappeto: BaseDef = {
   id: 'tappeto',
   name: 'Tappeto',
-  category: 'Decorazioni',
   styled: true,
   layer: 'under',
   colorSlots: [

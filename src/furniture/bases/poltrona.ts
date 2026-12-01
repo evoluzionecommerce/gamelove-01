@@ -12,7 +12,6 @@ const BACK_HEIGHT: Record<string, number> = { basso: 0.4, alto: 0.66, orecchie: 
 export const poltrona: BaseDef = {
   id: 'poltrona',
   name: 'Poltrona',
-  category: 'Sedute',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Tessuto' },

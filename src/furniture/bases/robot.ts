@@ -13,7 +13,6 @@ const LIFT = 0.012; // le ruote: il robot sta appena sollevato da terra
 export const robot: BaseDef = {
   id: 'robot',
   name: 'Robot aspirapolvere',
-  category: 'Tecnologia',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Corpo' },

@@ -6,7 +6,7 @@ import type { PaletteId } from './palette';
 import { ROOM_DOC_VERSION, type RoomDoc } from './roomDoc';
 import { cloneSpec, footprintOf, normalizeSpec, rotateFootprint } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
-import { isWallCellInside, wallCells, type WallSide } from './walls';
+import { isWallCellInside, wallCells, type WallBand, type WallSide } from './walls';
 import { findBase } from './furniture/bases';
 import { layerCells, type Layer } from './layers';
 
@@ -18,6 +18,8 @@ export interface Cell {
    * pezzo di muro dietro la cella (x, z), sulla parete indicata (vedi walls.ts).
    */
   wall?: WallSide;
+  /** Per le celle di muro: la fascia di altezza (bassa, media, alta; vedi walls.ts). */
+  band?: WallBand;
   /**
    * Solo per i mobili di uno strato a parte (il tappeto): la cella è dello
    * strato indicato e non si scontra con i mobili normali (vedi layers.ts).
@@ -81,7 +83,7 @@ export class Grid {
 
   private static key(cell: Cell): string {
     const at = `${cell.x},${cell.z}`;
-    if (cell.wall) return `${cell.wall}:${at}`;
+    if (cell.wall) return `${cell.wall}:${cell.band ?? ''}:${at}`;
     return cell.layer ? `${cell.layer}:${at}` : at;
   }
 

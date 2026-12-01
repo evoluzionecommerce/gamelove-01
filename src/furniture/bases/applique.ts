@@ -15,9 +15,8 @@ const ROD = 0.014;
 export const applique: BaseDef = {
   id: 'applique',
   name: 'Applique',
-  category: 'Decorazioni',
   styled: true,
-  wall: { blocksFloor: false },
+  wall: { blocksFloor: false, bands: ['media'] },
   colorSlots: [
     { id: 'fabric', label: 'Paralume' },
     { id: 'frame', label: 'Struttura' },

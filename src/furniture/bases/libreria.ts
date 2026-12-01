@@ -18,7 +18,6 @@ const HEIGHTS: Record<string, { h: number; rows: number }> = {
 export const libreria: BaseDef = {
   id: 'libreria',
   name: 'Libreria',
-  category: 'Contenitori',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Mobile' },

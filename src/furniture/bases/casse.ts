@@ -8,7 +8,6 @@ import type { BaseDef } from '../types';
 export const casse: BaseDef = {
   id: 'casse',
   name: 'Casse',
-  category: 'Tecnologia',
   styled: true,
   colorSlots: [
     { id: 'fabric', label: 'Tessuto' },

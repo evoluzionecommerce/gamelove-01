@@ -22,9 +22,8 @@ const LAYER_T = 0.006;
 export const quadro: BaseDef = {
   id: 'quadro',
   name: 'Quadro',
-  category: 'Decorazioni',
   styled: true,
-  wall: { blocksFloor: false },
+  wall: { blocksFloor: false, bands: ['media'] },
   colorSlots: [
     { id: 'fabric', label: 'Dipinto' },
     { id: 'frame', label: 'Cornice' },

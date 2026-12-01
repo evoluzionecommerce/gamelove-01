@@ -17,9 +17,8 @@ const CENTER_Y: Record<string, number> = { termostato: 1.45, pannello: 1.4, inte
 export const domotica: BaseDef = {
   id: 'domotica',
   name: 'Domotica',
-  category: 'Tecnologia',
   styled: true,
-  wall: { blocksFloor: false },
+  wall: { blocksFloor: false, bands: ['media'] },
   colorSlots: [
     { id: 'fabric', label: 'Luce' },
     { id: 'frame', label: 'Placca' },
