@@ -455,3 +455,52 @@ export function curtain(kit: Kit, s: StyleRules, w: number, top: number, bottom:
   pad(kit, s, narrow, tieY - bottom, t * 1.3, c.main, nx, bottom, z);
   kit.rbox(narrow + 0.03, 0.05, t * 1.6, c.deep, nx, tieY - 0.04, z, 0.015); // fascia
 }
+
+// ---------- Decorazioni appese (quadri, specchi, mensole) ----------
+// Come porte e finestre: il dietro contro il muro, a z = WALL_FACE.
+
+export type FrameKind = 'sottile' | 'larga' | 'nessuna';
+
+/**
+ * Cornice appesa intorno a un riquadro largo `w` e alto `h` (base a quota
+ * `y0`), contro il muro. Sottile o larga; nel classico la larga ha un
+ * bordino scuro all'interno e quattro borchie agli angoli. "nessuna" non
+ * disegna niente. Restituisce quanto sporge dal muro il davanti della cornice.
+ */
+export function wallFrame(kit: Kit, s: StyleRules, kind: FrameKind, w: number, h: number, y0: number, c: Tones): number {
+  if (kind === 'nessuna') return 0;
+  const b = kind === 'larga' ? (s.finials ? 0.09 : 0.07) : 0.03;
+  const t = kind === 'larga' ? 0.06 : 0.045;
+  const z = WALL_FACE + t / 2;
+  for (const sx of [-1, 1]) slab(kit, s, b, h + b * 2, t, c.main, sx * (w / 2 + b / 2), y0 - b, z);
+  for (const y of [y0 - b, y0 + h]) slab(kit, s, w, b, t, c.main, 0, y, z);
+  if (kind === 'larga' && s.finials) {
+    const lip = 0.022;
+    const zl = WALL_FACE + t + 0.004;
+    for (const sx of [-1, 1]) kit.rbox(lip, h, 0.01, c.deep, sx * (w / 2 - lip / 2), y0, zl, 0.003);
+    for (const y of [y0, y0 + h - lip]) kit.rbox(w, lip, 0.01, c.deep, 0, y, zl, 0.003);
+    for (const sx of [-1, 1]) for (const y of [y0 - b / 2, y0 + h + b / 2]) kit.ball(0.03, c.light, sx * (w / 2 + b / 2), y, WALL_FACE + t, 8);
+  }
+  return t;
+}
+
+/**
+ * Sostegno di una mensola in x, sotto un ripiano a quota `y` profondo `d`:
+ * nel moderno una squadretta sottile a L, nel classico una mensolina sagomata
+ * (blocchetti che si stringono verso il basso).
+ */
+export function shelfBracket(kit: Kit, s: StyleRules, x: number, y: number, d: number, color: number): void {
+  if (!s.finials) {
+    const t = 0.018;
+    kit.rbox(t, 0.16, t, color, x, y - 0.16, WALL_FACE + t / 2, 0.004);
+    kit.rbox(t, t, d * 0.8, color, x, y - t, WALL_FACE + (d * 0.8) / 2, 0.004);
+    kit.tube(0.007, color, [x, y - 0.14, WALL_FACE + 0.01], [x, y - t, WALL_FACE + d * 0.6]);
+    return;
+  }
+  const steps = [0.9, 0.7, 0.5, 0.3];
+  steps.forEach((k, i) => {
+    const h = 0.045;
+    kit.rbox(0.05, h, d * k, color, x, y - h * (i + 1), WALL_FACE + (d * k) / 2, 0.012);
+  });
+  kit.ball(0.022, color, x, y - 0.045 * steps.length - 0.02, WALL_FACE + 0.03, 6);
+}

@@ -142,8 +142,6 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     const visible = new Set(CATALOG_TABS[index]?.presets.map((p) => p.id) ?? []);
     for (const [id, btn] of buttons) btn.hidden = !visible.has(id);
     depot.hidden = index !== depotIndex;
-    // Nel cassetto la fila delle schede scorre: quella aperta si porta in vista.
-    if (bar.classList.contains('open-shop')) tabButtons[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
   /** In quale scheda sta un preset (-1 se in nessuna). */
   const tabOf = (presetId: string | null) => CATALOG_TABS.findIndex((t) => t.presets.some((p) => p.id === presetId));
@@ -413,12 +411,17 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   };
 }
 
-/** Un pulsante della barra con l'icona "fotografata" del mobile, il nome e la misura. */
+/**
+ * Un pulsante della barra con l'icona "fotografata" del mobile, il nome e la
+ * misura in celle (per gli elementi a parete, dove la profondità non conta,
+ * solo "a muro").
+ */
 function makeItemButton(thumbnailer: Thumbnailer, spec: FurnitureSpec, name: string): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.className = 'slot';
   const { width, depth } = footprintOf(spec);
-  btn.innerHTML = `<img alt="" draggable="false" /><span class="name"></span><span class="size">${width}x${depth}</span>`;
+  const size = isWallItem(spec) ? 'a muro' : `${width}x${depth}`;
+  btn.innerHTML = `<img alt="" draggable="false" /><span class="name"></span><span class="size">${size}</span>`;
   btn.querySelector('img')!.src = thumbnailer.render(spec);
   btn.querySelector('.name')!.textContent = name;
   return btn;
@@ -474,6 +477,7 @@ function touchHelpText(state: PlacementState): string {
       `<div class="title">Mobile selezionato: ${name}</div>`,
       row('Icone', 'ruota, sposta, duplica, modifica, riponi, elimina'),
       row('Trascina', 'il mobile per spostarlo'),
+      row('Tocco', 'di nuovo: prendi quello sotto (il tappeto)'),
       row('Tocco', 'sul vuoto: deseleziona'),
     ].join('');
   }
@@ -523,6 +527,7 @@ function mouseHelpText(state: PlacementState): string {
       row('E', state.editing ? 'chiudi il pannello' : 'modifica parti, stile e colori'),
       row('Canc', 'elimina'),
       row('Trascina', 'il mobile per spostarlo'),
+      row('Clic', 'di nuovo: prendi quello sotto (il tappeto)'),
       row('Esc', 'o clic sul pavimento: deseleziona'),
     ].join('');
   }

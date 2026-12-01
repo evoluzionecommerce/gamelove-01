@@ -1,13 +1,15 @@
-// Le regole delle pareti, tutte qui: porte e finestre (le basi con `wall` in
+// Le regole delle pareti, tutte qui: porte, finestre e decorazioni appese
+// (quadro, specchio, applique, orologio, mensola: le basi con `wall` in
 // furniture/types.ts) si agganciano a una delle due pareti visibili e
 // scorrono lungo di essa. Qui si decide:
 // - quale parete corrisponde a quale rotazione del modello (l'orientamento lo
 //   decide la parete, non la rotazione libera);
 // - quali celle occupa un elemento a parete: le sue "celle di muro" (due
-//   elementi sullo stesso pezzo di muro non si sovrappongono) e, per la porta,
-//   anche le celle del pavimento davanti (lì non si posano mobili);
+//   elementi sullo stesso pezzo di muro non si sovrappongono, quale che sia
+//   la loro altezza) e, per la porta (e lo specchio da terra), anche le celle
+//   del pavimento davanti (lì non si posano mobili);
 // - verso quale parete e in che punto porta il dito o il mouse.
-// Niente disegno qui: i modelli stanno in furniture/bases/porta.ts e finestra.ts.
+// Niente disegno qui: i modelli stanno in furniture/bases/ (porta.ts, finestra.ts, quadro.ts...).
 import * as THREE from 'three';
 import { CELL_SIZE, GRID_SIZE, ROOM_HALF, WALL_HEIGHT } from './constants';
 import { findBase } from './furniture/bases';
@@ -31,7 +33,7 @@ export interface WallSpot {
   offset: number;
 }
 
-/** Vero se il mobile si aggancia a una parete (porta, finestra). */
+/** Vero se il mobile si aggancia a una parete (porta, finestra, quadro...). */
 export function isWallItem(spec: FurnitureSpec): boolean {
   return !!findBase(spec.base)?.wall;
 }
@@ -97,7 +99,8 @@ export function allSpots(spec: FurnitureSpec): WallSpot[] {
  * Le celle occupate da un elemento a parete, date le celle del pavimento
  * davanti a lui (`floorCells`, quelle dell'impronta normale): per ognuna una
  * cella di muro (stesse coordinate, con `wall`); la porta tiene in più le
- * celle del pavimento, la finestra no (sotto ci può stare un mobile basso).
+ * celle del pavimento, la finestra e le decorazioni appese no (sotto ci può
+ * stare un mobile).
  * Con una rotazione che non è di nessuna parete non occupa niente (= non si posa).
  */
 export function wallCells(spec: FurnitureSpec, rotation: Rotation, floorCells: Cell[]): Cell[] {
@@ -105,7 +108,8 @@ export function wallCells(spec: FurnitureSpec, rotation: Rotation, floorCells: C
   const rules = findBase(spec.base)?.wall;
   if (!side || !rules) return [];
   const wall = floorCells.map((c) => ({ x: c.x, z: c.z, wall: side }));
-  return rules.blocksFloor ? [...wall, ...floorCells] : wall;
+  const blocks = typeof rules.blocksFloor === 'function' ? rules.blocksFloor(spec.options) : rules.blocksFloor;
+  return blocks ? [...wall, ...floorCells] : wall;
 }
 
 /** Vero se è una cella di muro che esiste (una delle prime celle lungo la sua parete). */

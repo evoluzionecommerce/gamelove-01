@@ -3,6 +3,7 @@
 // I pezzi (parts.ts) e le basi usano solo questi mattoncini.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { UNDER_TOP } from '../constants';
 
 /** Nome del "velo d'ombra" sotto ogni mobile (il fantasma lo nasconde). */
 export const CONTACT_SHADOW = 'contact-shadow';
@@ -71,10 +72,11 @@ export class Kit {
 
   /**
    * Rullo: un cilindro sdraiato, centrato in (x, y, z), lungo l'asse `axis`
-   * (braccioli "a rullo", cuscini a cilindro).
+   * (braccioli "a rullo", cuscini a cilindro; lungo z e corto è un disco
+   * appeso: quadranti, specchi tondi).
    */
-  roll(r: number, length: number, color: number, x: number, y: number, z: number, axis: 'x' | 'z'): THREE.Mesh {
-    const mesh = this.add(new THREE.CylinderGeometry(r, r, length, 12), color, x, y, z);
+  roll(r: number, length: number, color: number, x: number, y: number, z: number, axis: 'x' | 'z', segments = 12): THREE.Mesh {
+    const mesh = this.add(new THREE.CylinderGeometry(r, r, length, segments), color, x, y, z);
     if (axis === 'z') mesh.rotation.x = Math.PI / 2;
     else mesh.rotation.z = Math.PI / 2;
     return mesh;
@@ -111,6 +113,60 @@ export class Kit {
   }
 
   /**
+   * Mezzo disco piatto (colline nei quadri, specchi ad arco): raggio `r`,
+   * spessore `t` verso +z, il lato dritto in basso a quota `y`, centrato in x.
+   */
+  halfDisc(r: number, t: number, color: number, x: number, y: number, z: number, segments = 16): THREE.Mesh {
+    const geo = new THREE.CylinderGeometry(r, r, t, segments, 1, false, Math.PI / 2, Math.PI);
+    geo.rotateX(Math.PI / 2); // l'asse va lungo z, la metà piena verso l'alto
+    return this.add(geo, color, x, y, z);
+  }
+
+  /**
+   * I pezzi disegnati da `draw` brillano di luce propria (paralumi accesi,
+   * vetri degli specchi): ognuno ha il suo materiale, con una luce pari a
+   * `amount` del suo colore, che resta anche quando il mobile si illumina
+   * (vedi `baseEmissive`). Niente luci vere: non pesa sul telefono.
+   */
+  lit(amount: number, draw: () => void): void {
+    const start = this.parts.length;
+    draw();
+    for (const part of this.parts.slice(start)) {
+      part.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
+        const mat = o.material.clone();
+        const glow = mat.color.clone().multiplyScalar(amount);
+        mat.emissive.copy(glow);
+        mat.userData.baseEmissive = glow.getHex();
+        o.material = mat;
+        o.castShadow = false;
+      });
+    }
+  }
+
+  /**
+   * Alone di luce sul muro intorno a un'applique accesa: un cerchio sfumato
+   * di raggio `r` centrato in (x, y), appoggiato al muro a `z`. Come la luce
+   * della finestra: un solo cerchio trasparente, il fantasma e le icone lo nascondono.
+   */
+  wallGlow(r: number, x: number, y: number, z: number): void {
+    const geo = new THREE.PlaneGeometry(r * 2, r * 2);
+    const mat = new THREE.MeshBasicMaterial({
+      map: getGlowTexture(),
+      color: 0xfff1cf,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.name = LIGHT_PATCH;
+    mesh.userData.noBounds = true;
+    mesh.raycast = () => {};
+    this.parts.push(mesh);
+  }
+
+  /**
    * Raccoglie i pezzi disegnati da `draw` in un gruppo con il perno in
    * (x, y, z), girato di `turn` radianti intorno all'asse verticale: serve
    * per le ante aperte (il perno è il cardine). Dentro `draw` le misure
@@ -142,7 +198,7 @@ export class Kit {
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 0.007, z0 + d / 2);
+    mesh.position.set(x, UNDER_TOP + 0.005, z0 + d / 2); // sopra un eventuale tappeto
     mesh.renderOrder = -1;
     mesh.name = LIGHT_PATCH;
     mesh.userData.noBounds = true; // non conta per la misura del mobile (barra di icone, icone del catalogo)
@@ -204,6 +260,25 @@ function getLightTexture(): THREE.CanvasTexture {
   return lightTexture;
 }
 
+let glowTexture: THREE.CanvasTexture | null = null;
+
+/** Alone tondo: chiaro al centro, trasparente ai bordi. */
+function getGlowTexture(): THREE.CanvasTexture {
+  if (glowTexture) return glowTexture;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const fade = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  fade.addColorStop(0, 'rgba(255,255,255,0.9)');
+  fade.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, size, size);
+  glowTexture = new THREE.CanvasTexture(canvas);
+  glowTexture.colorSpace = THREE.SRGBColorSpace;
+  return glowTexture;
+}
+
 function contactShadow(width: number, depth: number): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(width * 1.15, depth * 1.15);
   geo.rotateX(-Math.PI / 2);
@@ -214,7 +289,7 @@ function contactShadow(width: number, depth: number): THREE.Mesh {
     depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.y = 0.006;
+  mesh.position.y = UNDER_TOP + 0.004; // sopra un eventuale tappeto
   mesh.renderOrder = -1;
   mesh.name = CONTACT_SHADOW;
   mesh.raycast = () => {}; // il mouse lo ignora: conta solo il mobile vero

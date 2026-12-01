@@ -43,6 +43,13 @@ const CATALOG_ROWS: PresetRow[] = [
   // Decorazioni
   { id: 'pianta', name: 'Pianta', base: 'pianta', style: 'moderno', colors: { fabric: 'salvia', frame: 'pesca' }, options: { tipo: 'foglie', vaso: 'tondo', altezza: 'media' } },
   { id: 'lampada', name: 'Lampada', base: 'lampada', style: 'moderno', colors: { fabric: 'pesca', frame: 'cacao' }, options: { tipo: 'dritta', paralume: 'cono', altezza: 'alta' } },
+  { id: 'tappeto', name: 'Tappeto', base: 'tappeto', style: 'moderno', colors: { fabric: 'cielo', frame: 'crema' }, options: { misura: '2x3', forma: 'rettangolare', motivo: 'bordo', frange: 'si' } },
+  // Decorazioni a parete (si agganciano ai muri come porte e finestre: vedi walls.ts)
+  { id: 'quadro', name: 'Quadro', base: 'quadro', style: 'moderno', colors: { fabric: 'menta', frame: 'nocciola' }, options: { misura: 'verticale', cornice: 'sottile', soggetto: 'paesaggio' } },
+  { id: 'specchio', name: 'Specchio', base: 'specchio', style: 'moderno', colors: { fabric: 'cielo', frame: 'limone' }, options: { misura: 'grande', forma: 'arco', cornice: 'sottile' } },
+  { id: 'applique', name: 'Applique', base: 'applique', style: 'moderno', colors: { fabric: 'pesca', frame: 'cacao' }, options: { paralume: 'cono', braccio: 'dritto', luci: 'una' } },
+  { id: 'orologio', name: 'Orologio', base: 'orologio', style: 'moderno', colors: { fabric: 'crema', frame: 'ardesia' }, options: { forma: 'tondo', segni: 'tacche', misura: 'piccolo', pendolo: 'no' } },
+  { id: 'mensola', name: 'Mensola', base: 'mensola', style: 'moderno', colors: { fabric: 'rosa', frame: 'nocciola' }, options: { lunghezza: '2', ripiani: 'uno', sostegni: 'staffe', sopra: 'misto' } },
   // Struttura (si agganciano alle pareti: vedi walls.ts)
   { id: 'porta', name: 'Porta', base: 'porta', style: 'moderno', colors: { fabric: 'crema', frame: 'nocciola' }, options: { larghezza: '1', anta: 'pannelli', maniglia: 'leva', apertura: 'chiusa' } },
   { id: 'finestra', name: 'Finestra', base: 'finestra', style: 'moderno', colors: { fabric: 'pesca', frame: 'crema' }, options: { larghezza: '2', ante: 'due', davanzale: 'si', tende: 'laterali' } },

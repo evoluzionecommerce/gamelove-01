@@ -4,6 +4,7 @@ import type { PaletteId } from '../palette';
 import type { Kit } from './kit';
 import type { StyleRules } from './styles';
 import type { Tones } from '../palette';
+import type { Layer } from '../layers';
 
 /** I due stili trasversali. */
 export type StyleId = 'moderno' | 'classico';
@@ -86,12 +87,20 @@ export interface BaseDef {
   /** Falso = lo stile non cambia nulla (il pannello non lo mostra). */
   styled: boolean;
   /**
-   * Solo per porte e finestre: si aggancia a una parete invece di stare
-   * libero sul pavimento (le regole sono in walls.ts). `blocksFloor` = tiene
-   * libere anche le celle del pavimento davanti (la porta sì, la finestra no).
+   * Solo per gli elementi a parete (porte, finestre, quadri, mensole...): si
+   * aggancia a una parete invece di stare libero sul pavimento (le regole
+   * sono in walls.ts). `blocksFloor` = tiene libere anche le celle del
+   * pavimento davanti (la porta sì, la finestra e il quadro no; lo specchio
+   * solo se è alto fino a terra): un valore fisso o una regola sulle scelte.
    * Il modello si costruisce con il "dietro" (z = -depth/2) contro il muro.
    */
-  wall?: { blocksFloor: boolean };
+  wall?: { blocksFloor: boolean | ((options: Record<string, string>) => boolean) };
+  /**
+   * Lo strato in cui sta, se non è quello normale dei mobili (regole in
+   * layers.ts). Es. il tappeto sta nello strato "sotto": i mobili si posano
+   * sopra di lui e lui sotto di loro.
+   */
+  layer?: Layer;
   /** Celle occupate in base alle scelte (es. la chaise longue fa una L). */
   footprint(options: Record<string, string>): Footprint;
   /** Costruisce il modello: centrato nell'origine, base a y = 0, davanti verso +z. */

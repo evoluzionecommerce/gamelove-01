@@ -23,8 +23,9 @@ export function buildFurniture(spec: FurnitureSpec): THREE.Group {
     depth,
   });
   // Se la base non ha messo i suoi veli d'ombra, uno sotto tutto l'ingombro
-  // (non per porte e finestre: stanno sul muro, non sul pavimento).
-  if (kit.shadows === 0 && !base.wall) kit.shadow(width, depth);
+  // (non per gli elementi a parete, che stanno sul muro, né per il tappeto,
+  // che è già lui il pavimento).
+  if (kit.shadows === 0 && !base.wall && !base.layer) kit.shadow(width, depth);
   const group = new THREE.Group();
   group.add(...kit.parts);
   return group;

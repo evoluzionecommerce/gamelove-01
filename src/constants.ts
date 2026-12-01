@@ -18,6 +18,13 @@ export const WALL_HEIGHT = 3;
 export const WALL_THICKNESS = 0.2;
 export const FLOOR_THICKNESS = 0.2;
 
+/**
+ * Spessore dello strato "sotto" i mobili (il tappeto, vedi layers.ts): quello
+ * che si disegna sul pavimento per tutti (velo d'ombra dei mobili, celle
+ * illuminate) sta appena più su, così non sparisce sotto un tappeto.
+ */
+export const UNDER_TOP = 0.03;
+
 /** Colori della stanza appena aperto il gioco (nomi della tavolozza). */
 export const DEFAULT_ROOM_COLORS: RoomColors = {
   floor: 'sabbia',

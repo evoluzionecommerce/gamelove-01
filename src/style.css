@@ -1231,9 +1231,9 @@ body {
     display: none;
   }
 
+  /* Le schede vanno a capo invece di scorrere di lato: si vedono tutte */
   .catalog .tabs {
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
     padding-bottom: 2px;
   }
 

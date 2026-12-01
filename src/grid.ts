@@ -8,6 +8,7 @@ import { cloneSpec, footprintOf, normalizeSpec, rotateFootprint } from './furnit
 import type { FurnitureSpec } from './furniture/types';
 import { isWallCellInside, wallCells, type WallSide } from './walls';
 import { findBase } from './furniture/bases';
+import { layerCells, type Layer } from './layers';
 
 export interface Cell {
   x: number;
@@ -17,6 +18,11 @@ export interface Cell {
    * pezzo di muro dietro la cella (x, z), sulla parete indicata (vedi walls.ts).
    */
   wall?: WallSide;
+  /**
+   * Solo per i mobili di uno strato a parte (il tappeto): la cella è dello
+   * strato indicato e non si scontra con i mobili normali (vedi layers.ts).
+   */
+  layer?: Layer;
 }
 
 /** Rotazione in quarti di giro: 0 = come da catalogo, 1 = 90°, 2 = 180°, 3 = 270°. */
@@ -44,8 +50,9 @@ export type NewItem = Omit<PlacedItem, 'id'>;
 
 /**
  * Dove sta un mobile ruotato: misura del rettangolo che lo contiene (w x d)
- * e celle occupate, già spostate a partire da `origin`. Porte e finestre
- * occupano celle di muro (e la porta anche il pavimento davanti): vedi walls.ts.
+ * e celle occupate, già spostate a partire da `origin`. Gli elementi a
+ * parete occupano celle di muro (e la porta anche il pavimento davanti): vedi
+ * walls.ts. Il tappeto occupa celle del suo strato: vedi layers.ts.
  */
 export function placedFootprint(spec: FurnitureSpec, rotation: Rotation, origin: Cell): { w: number; d: number; cells: Cell[] } {
   const fp = rotateFootprint(footprintOf(spec), rotation);
@@ -53,7 +60,7 @@ export function placedFootprint(spec: FurnitureSpec, rotation: Rotation, origin:
   return {
     w: fp.width,
     d: fp.depth,
-    cells: findBase(spec.base)?.wall ? wallCells(spec, rotation, cells) : cells,
+    cells: findBase(spec.base)?.wall ? wallCells(spec, rotation, cells) : layerCells(spec, cells),
   };
 }
 
@@ -73,7 +80,9 @@ export class Grid {
   }
 
   private static key(cell: Cell): string {
-    return cell.wall ? `${cell.wall}:${cell.x},${cell.z}` : `${cell.x},${cell.z}`;
+    const at = `${cell.x},${cell.z}`;
+    if (cell.wall) return `${cell.wall}:${at}`;
+    return cell.layer ? `${cell.layer}:${at}` : at;
   }
 
   /** Vero se la cella esiste: nel pavimento, oppure (per le celle di muro) lungo la sua parete. */

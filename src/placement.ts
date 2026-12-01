@@ -20,7 +20,8 @@
 // trascinare un mobile col mouse lo sposta.
 // Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica.
 import * as THREE from 'three';
-import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, cellToWorld } from './constants';
+import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, UNDER_TOP, cellToWorld } from './constants';
+import { nextPick } from './layers';
 import { CONTACT_SHADOW, LIGHT_PATCH } from './furniture/kit';
 import { buildFurniture, furnitureBounds } from './furniture/builder';
 import { findPreset, presetForBase } from './furniture/presets';
@@ -413,18 +414,28 @@ export function createPlacement(opts: {
 
   /** Il mobile posato sotto il mouse, se c'è (il pavimento lo "copre" se sta davanti). */
   function itemUnderPointer(): number | null {
-    if (!setPointerRay()) return null;
+    return itemsUnderPointer()[0] ?? null;
+  }
+
+  /**
+   * Tutti i mobili posati sotto il mouse, dal più vicino all'occhio (es.
+   * [divano, tappeto]); il pavimento copre quello che sta dietro di lui.
+   * Serve a `nextPick` (layers.ts): toccando di nuovo si prende quello sotto.
+   */
+  function itemsUnderPointer(): number[] {
+    if (!setPointerRay()) return [];
     const hits = raycaster.intersectObjects([floor, ...itemsGroup.children], true);
+    const stack: number[] = [];
     for (const hit of hits) {
       let obj: THREE.Object3D | null = hit.object;
       while (obj && obj.userData.itemId === undefined) obj = obj.parent;
       if (obj) {
         const id = obj.userData.itemId as number;
-        if (meshes.has(id) && !obj.userData.vanishing) return id;
+        if (meshes.has(id) && !obj.userData.vanishing && !stack.includes(id)) stack.push(id);
       }
-      if (hit.object === floor) return null;
+      if (hit.object === floor) break;
     }
-    return null;
+    return stack;
   }
 
   /** Cosa colorerebbe il pennello adesso: un mobile, il pavimento o una parete. */
@@ -959,7 +970,7 @@ export function createPlacement(opts: {
   type Gesture =
     | { kind: 'none' }
     /** Un dito (o il mouse) giù, non ancora mosso: può diventare un tocco o un trascinamento. */
-    | { kind: 'press'; id: number; x: number; y: number; touch: boolean; onSelected: boolean }
+    | { kind: 'press'; id: number; x: number; y: number; touch: boolean; onSelected: boolean; again?: boolean }
     /** Trascini il mobile in mano. */
     | { kind: 'drag'; id: number; touch: boolean }
     /** Sposti la vista con un dito o col mouse. */
@@ -1064,7 +1075,8 @@ export function createPlacement(opts: {
       if (hoveredItemId !== null) paintItem(hoveredItemId, color);
       else if (hoveredSurface) paintSurface(hoveredSurface, color);
     } else {
-      select(hoveredItemId); // tocco sul vuoto = deseleziona
+      // Tocco sul vuoto = deseleziona; di nuovo sul selezionato = quello sotto (il tappeto).
+      select(nextPick(itemsUnderPointer(), selectedId));
     }
   }
 
@@ -1115,9 +1127,12 @@ export function createPlacement(opts: {
         return;
       }
       // Col mouse si può trascinare subito qualsiasi mobile (il clic lo seleziona).
-      if (tool.kind === 'idle') select(hoveredItemId); // clic sul pavimento vuoto = deseleziona
+      // Un clic sul mobile già selezionato, se non diventa un trascinamento,
+      // prende quello che c'è sotto (es. il tappeto): vedi `nextPick`.
+      const again = tool.kind === 'idle' && hoveredItemId !== null && hoveredItemId === selectedId;
+      if (tool.kind === 'idle' && !again) select(hoveredItemId); // clic sul pavimento vuoto = deseleziona
       const onSelected = tool.kind === 'idle' && hoveredItemId !== null;
-      gesture = { kind: 'press', id: event.pointerId, x: event.clientX, y: event.clientY, touch: false, onSelected };
+      gesture = { kind: 'press', id: event.pointerId, x: event.clientX, y: event.clientY, touch: false, onSelected, again };
       return;
     }
 
@@ -1206,6 +1221,9 @@ export function createPlacement(opts: {
       gesture = { kind: 'none' };
       if (!cancelled && g.kind === 'press' && g.id === event.pointerId && g.touch) {
         tap(g.x, g.y);
+      } else if (!cancelled && g.kind === 'press' && g.id === event.pointerId && g.again && tool.kind === 'idle') {
+        // Clic (senza trascinare) sul mobile già selezionato: si passa a quello sotto.
+        select(nextPick(itemsUnderPointer(), selectedId));
       } else if (!cancelled && g.kind === 'drag' && g.id === event.pointerId) {
         // Alzato il dito (o il mouse) dopo aver trascinato: si posa, se ci sta.
         // Se non ci sta resta in mano, dov'è (rossa): la sposti o rimetti giù.
@@ -1572,7 +1590,7 @@ function createTile(): THREE.Mesh {
     depthWrite: false,
   });
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.y = 0.004; // sopra le linee della griglia
+  mesh.position.y = UNDER_TOP + 0.002; // sopra le linee della griglia e sopra un eventuale tappeto
   return mesh;
 }
 
