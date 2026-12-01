@@ -7,7 +7,8 @@
 // barra di pulsanti in fondo; le istruzioni si aprono con "?".
 // Non sa nulla della griglia: parla solo con `Placement`.
 import * as THREE from 'three';
-import { buildFurniture } from './furniture/builder';
+import { buildFurniture, furnitureBounds } from './furniture/builder';
+import { LIGHT_PATCH } from './furniture/kit';
 import { findBase } from './furniture/bases';
 import { CATALOG_TABS } from './furniture/presets';
 import { footprintOf, optionAllowed, specKey } from './furniture/spec';
@@ -16,6 +17,7 @@ import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
 import { PALETTE, paletteColor, paletteCss, type PaletteId } from './palette';
 import type { EditInfo, Placement, PlacementState } from './placement';
 import type { Insets } from './view';
+import { isWallItem } from './walls';
 
 // ---------- Icone della barra delle azioni (disegnate da codice) ----------
 
@@ -497,7 +499,7 @@ function mouseHelpText(state: PlacementState): string {
       `<div class="title">${title}</div>`,
       row('Clic', 'posa'),
       state.canRepeat ? row('Shift+clic', 'posa e continua con un altro (o "Più copie")') : '',
-      row('R', 'ruota'),
+      row('R', state.held && isWallItem(state.held) ? 'passa sull\'altra parete' : 'ruota'),
       row('Colori', 'clic su un colore per tingerlo'),
       row('Esc', state.moving ? 'annulla, torna dov\'era' : 'rimetti giù'),
     ].join('');
@@ -515,7 +517,7 @@ function mouseHelpText(state: PlacementState): string {
     const name = findBase(state.selected.base)?.name ?? 'Mobile';
     return [
       `<div class="title">Mobile selezionato: ${name}</div>`,
-      row('R', 'ruota'),
+      row('R', isWallItem(state.selected) ? 'passa sull\'altra parete' : 'ruota'),
       row('M', 'sposta'),
       row(`${MOD}+D`, 'duplica'),
       row('E', state.editing ? 'chiudi il pannello' : 'modifica parti, stile e colori'),
@@ -586,6 +588,7 @@ function createActionBar(placement: Placement): {
       el.classList.toggle('show', next);
       el.classList.toggle('touch', state.touch);
       btns.get('edit')!.classList.toggle('active', !!state.editing);
+      setRotateLabel(btns.get('rotate')!, !!state.selected && isWallItem(state.selected), 'R');
     },
     position(anchor, insets) {
       if (!shown || !anchor) {
@@ -608,6 +611,20 @@ function createActionBar(placement: Placement): {
       el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     },
   };
+}
+
+/**
+ * Porte e finestre non ruotano: lo stesso pulsante le passa sull'altra parete,
+ * quindi cambia nome. Aggiorna l'etichetta (sotto l'icona) e il fumetto.
+ */
+function setRotateLabel(btn: HTMLButtonElement, wall: boolean, key: string): void {
+  const label = wall ? 'Cambia parete' : 'Ruota';
+  const short = wall ? 'Parete' : 'Ruota';
+  const span = btn.querySelector<HTMLSpanElement>('.act-label, .tool-label');
+  if (span && span.textContent !== short) span.textContent = short;
+  btn.setAttribute('aria-label', label);
+  if (btn.dataset.tip !== undefined) btn.dataset.tip = `${label}  ·  ${key}`;
+  else btn.title = `${label} (${key})`;
 }
 
 // ---------- Barra degli strumenti (mobile in mano o pennello) ----------
@@ -633,6 +650,7 @@ function createToolbar(placement: Placement, toggleColors: () => void): { update
   brush.addEventListener('click', toggleColors);
   el.appendChild(brush);
   const rotate = make(TOOL_ICONS.rotate, 'Ruota', 'Ruota (R)', placement.rotateHeld);
+  rotate.querySelector('span')!.classList.add('tool-label');
   const color = make(TOOL_ICONS.palette, 'Colore', 'Cambia colore', toggleColors, 'compact-only');
   const copies = make(TOOL_ICONS.copies, 'Più copie', 'Dopo la posa resta in mano un\'altra copia (o Shift+clic)', placement.toggleRepeat);
   const place = make(TOOL_ICONS.place, 'Posa', 'Posa qui', placement.placeHeldNow, 'tool-place');
@@ -646,6 +664,7 @@ function createToolbar(placement: Placement, toggleColors: () => void): { update
       el.classList.toggle('show', holding || painting);
       brush.hidden = !painting;
       rotate.hidden = !holding;
+      if (holding) setRotateLabel(rotate, !!state.held && isWallItem(state.held), 'R');
       color.hidden = !holding;
       copies.hidden = !holding || !state.canRepeat;
       copies.classList.toggle('active', state.repeat);
@@ -692,9 +711,12 @@ function createThumbnailer(): Thumbnailer {
       const cached = cache.get(key);
       if (cached) return cached;
       const model = buildFurniture(spec);
+      model.traverse((o) => {
+        if (o.name === LIGHT_PATCH) o.visible = false; // la luce della finestra sul pavimento non va nell'icona
+      });
       scene.add(model);
       // Inquadra il modello: centro e raggio della sfera che lo contiene.
-      const sphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
+      const sphere = furnitureBounds(model).getBoundingSphere(new THREE.Sphere());
       const r = sphere.radius * 0.92;
       camera.left = -r;
       camera.right = r;

@@ -23,7 +23,7 @@ type PresetRow = { id: string; name: string } & Omit<FurnitureSpec, 'options'> &
  * Le schede del catalogo, nell'ordine della barra. Ogni base dice in quale
  * scheda sta (`category`); il tasto 1 apre la prima scheda, il 2 la seconda...
  */
-export const CATEGORIES = ['Dormire', 'Sedute', 'Tavoli', 'Contenitori', 'Decorazioni'] as const;
+export const CATEGORIES = ['Dormire', 'Sedute', 'Tavoli', 'Contenitori', 'Decorazioni', 'Struttura'] as const;
 
 /** Una voce per base: la configurazione di partenza della barra. */
 const CATALOG_ROWS: PresetRow[] = [
@@ -43,6 +43,9 @@ const CATALOG_ROWS: PresetRow[] = [
   // Decorazioni
   { id: 'pianta', name: 'Pianta', base: 'pianta', style: 'moderno', colors: { fabric: 'salvia', frame: 'pesca' }, options: { tipo: 'foglie', vaso: 'tondo', altezza: 'media' } },
   { id: 'lampada', name: 'Lampada', base: 'lampada', style: 'moderno', colors: { fabric: 'pesca', frame: 'cacao' }, options: { tipo: 'dritta', paralume: 'cono', altezza: 'alta' } },
+  // Struttura (si agganciano alle pareti: vedi walls.ts)
+  { id: 'porta', name: 'Porta', base: 'porta', style: 'moderno', colors: { fabric: 'crema', frame: 'nocciola' }, options: { larghezza: '1', anta: 'pannelli', maniglia: 'leva', apertura: 'chiusa' } },
+  { id: 'finestra', name: 'Finestra', base: 'finestra', style: 'moderno', colors: { fabric: 'pesca', frame: 'crema' }, options: { larghezza: '2', ante: 'due', davanzale: 'si', tende: 'laterali' } },
 ];
 
 /** Combinazioni con un nome proprio: per ora non sono nella barra (uso futuro). */

@@ -85,6 +85,13 @@ export interface BaseDef {
   colorSlots: { id: ColorSlotId; label: string }[];
   /** Falso = lo stile non cambia nulla (il pannello non lo mostra). */
   styled: boolean;
+  /**
+   * Solo per porte e finestre: si aggancia a una parete invece di stare
+   * libero sul pavimento (le regole sono in walls.ts). `blocksFloor` = tiene
+   * libere anche le celle del pavimento davanti (la porta sì, la finestra no).
+   * Il modello si costruisce con il "dietro" (z = -depth/2) contro il muro.
+   */
+  wall?: { blocksFloor: boolean };
   /** Celle occupate in base alle scelte (es. la chaise longue fa una L). */
   footprint(options: Record<string, string>): Footprint;
   /** Costruisce il modello: centrato nell'origine, base a y = 0, davanti verso +z. */

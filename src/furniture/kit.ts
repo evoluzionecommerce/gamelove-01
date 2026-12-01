@@ -6,6 +6,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 
 /** Nome del "velo d'ombra" sotto ogni mobile (il fantasma lo nasconde). */
 export const CONTACT_SHADOW = 'contact-shadow';
+/** Nome della chiazza di luce di una finestra sul pavimento (il fantasma la nasconde). */
+export const LIGHT_PATCH = 'light-patch';
 
 /**
  * Raccoglie i pezzi di un mobile. Tiene un materiale per colore, condiviso
@@ -91,6 +93,63 @@ export class Kit {
     return mesh;
   }
 
+  /**
+   * Vetro: una lastra w x h (base a quota `y`) che brilla un poco di luce
+   * propria, così una finestra contro il muro in ombra sembra illuminata da fuori.
+   * La luce propria resta anche quando il mobile si illumina (vedi `baseEmissive`).
+   */
+  glass(w: number, h: number, t: number, color: number, x: number, y: number, z: number): THREE.Mesh {
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0, flatShading: true });
+    const glow = new THREE.Color(color).multiplyScalar(0.35);
+    mat.emissive.copy(glow);
+    mat.userData.baseEmissive = glow.getHex();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, t), mat);
+    mesh.position.set(x, y + h / 2, z);
+    mesh.receiveShadow = true;
+    this.parts.push(mesh);
+    return mesh;
+  }
+
+  /**
+   * Raccoglie i pezzi disegnati da `draw` in un gruppo con il perno in
+   * (x, y, z), girato di `turn` radianti intorno all'asse verticale: serve
+   * per le ante aperte (il perno è il cardine). Dentro `draw` le misure
+   * partono dal perno.
+   */
+  pivot(x: number, y: number, z: number, turn: number, draw: () => void): void {
+    const start = this.parts.length;
+    draw();
+    const group = new THREE.Group();
+    group.add(...this.parts.splice(start));
+    group.position.set(x, y, z);
+    group.rotation.y = turn;
+    this.parts.push(group);
+  }
+
+  /**
+   * Chiazza di luce sul pavimento davanti a una finestra: un rettangolo largo
+   * `w` che parte dal muro (`z0`) e si allunga di `d` verso la stanza,
+   * sfumando. Costa pochissimo (un solo rettangolo trasparente, niente luci vere).
+   */
+  lightPatch(w: number, d: number, x: number, z0: number): void {
+    const geo = new THREE.PlaneGeometry(w, d);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      map: getLightTexture(),
+      color: 0xfff4d8,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, 0.007, z0 + d / 2);
+    mesh.renderOrder = -1;
+    mesh.name = LIGHT_PATCH;
+    mesh.userData.noBounds = true; // non conta per la misura del mobile (barra di icone, icone del catalogo)
+    mesh.raycast = () => {};
+    this.parts.push(mesh);
+  }
+
   /** Velo d'ombra sul pavimento: un rettangolo w x d centrato in (x, z). */
   shadow(w: number, d: number, x = 0, z = 0): void {
     const mesh = contactShadow(w, d);
@@ -123,6 +182,26 @@ function getShadowTexture(): THREE.CanvasTexture {
   shadowTexture = new THREE.CanvasTexture(canvas);
   shadowTexture.colorSpace = THREE.SRGBColorSpace;
   return shadowTexture;
+}
+
+let lightTexture: THREE.CanvasTexture | null = null;
+
+/** Luce che entra dalla finestra: piena vicino al muro (in alto), sfuma verso la stanza e ai lati. */
+function getLightTexture(): THREE.CanvasTexture {
+  if (lightTexture) return lightTexture;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.filter = 'blur(10px)';
+  const fade = ctx.createLinearGradient(0, 0, 0, size);
+  fade.addColorStop(0, 'rgba(255,255,255,0.95)');
+  fade.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(18, 0, size - 36, size - 10);
+  lightTexture = new THREE.CanvasTexture(canvas);
+  lightTexture.colorSpace = THREE.SRGBColorSpace;
+  return lightTexture;
 }
 
 function contactShadow(width: number, depth: number): THREE.Mesh {

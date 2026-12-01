@@ -22,9 +22,29 @@ export function buildFurniture(spec: FurnitureSpec): THREE.Group {
     width,
     depth,
   });
-  // Se la base non ha messo i suoi veli d'ombra, uno sotto tutto l'ingombro.
-  if (kit.shadows === 0) kit.shadow(width, depth);
+  // Se la base non ha messo i suoi veli d'ombra, uno sotto tutto l'ingombro
+  // (non per porte e finestre: stanno sul muro, non sul pavimento).
+  if (kit.shadows === 0 && !base.wall) kit.shadow(width, depth);
   const group = new THREE.Group();
   group.add(...kit.parts);
   return group;
+}
+
+/**
+ * L'ingombro di un mobile nel mondo, senza le parti "di contorno" che non sono
+ * il mobile (es. la luce della finestra sul pavimento, `userData.noBounds`).
+ */
+export function furnitureBounds(model: THREE.Object3D): THREE.Box3 {
+  model.updateWorldMatrix(true, true);
+  const box = new THREE.Box3();
+  model.traverse((o) => {
+    if (o.userData.noBounds) return;
+    if (o instanceof THREE.Mesh && !isInsideNoBounds(o, model)) box.expandByObject(o, false);
+  });
+  return box;
+}
+
+function isInsideNoBounds(o: THREE.Object3D, root: THREE.Object3D): boolean {
+  for (let p: THREE.Object3D | null = o; p && p !== root; p = p.parent) if (p.userData.noBounds) return true;
+  return false;
 }

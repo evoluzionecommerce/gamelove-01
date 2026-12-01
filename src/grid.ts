@@ -6,10 +6,17 @@ import type { PaletteId } from './palette';
 import { ROOM_DOC_VERSION, type RoomDoc } from './roomDoc';
 import { cloneSpec, footprintOf, normalizeSpec, rotateFootprint } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
+import { isWallCellInside, wallCells, type WallSide } from './walls';
+import { findBase } from './furniture/bases';
 
 export interface Cell {
   x: number;
   z: number;
+  /**
+   * Solo per porte e finestre: questa non è una cella del pavimento ma il
+   * pezzo di muro dietro la cella (x, z), sulla parete indicata (vedi walls.ts).
+   */
+  wall?: WallSide;
 }
 
 /** Rotazione in quarti di giro: 0 = come da catalogo, 1 = 90°, 2 = 180°, 3 = 270°. */
@@ -37,14 +44,16 @@ export type NewItem = Omit<PlacedItem, 'id'>;
 
 /**
  * Dove sta un mobile ruotato: misura del rettangolo che lo contiene (w x d)
- * e celle occupate, già spostate a partire da `origin`.
+ * e celle occupate, già spostate a partire da `origin`. Porte e finestre
+ * occupano celle di muro (e la porta anche il pavimento davanti): vedi walls.ts.
  */
 export function placedFootprint(spec: FurnitureSpec, rotation: Rotation, origin: Cell): { w: number; d: number; cells: Cell[] } {
   const fp = rotateFootprint(footprintOf(spec), rotation);
+  const cells = fp.cells.map((c) => ({ x: origin.x + c.x, z: origin.z + c.z }));
   return {
     w: fp.width,
     d: fp.depth,
-    cells: fp.cells.map((c) => ({ x: origin.x + c.x, z: origin.z + c.z })),
+    cells: findBase(spec.base)?.wall ? wallCells(spec, rotation, cells) : cells,
   };
 }
 
@@ -64,10 +73,12 @@ export class Grid {
   }
 
   private static key(cell: Cell): string {
-    return `${cell.x},${cell.z}`;
+    return cell.wall ? `${cell.wall}:${cell.x},${cell.z}` : `${cell.x},${cell.z}`;
   }
 
+  /** Vero se la cella esiste: nel pavimento, oppure (per le celle di muro) lungo la sua parete. */
   isInside(cell: Cell): boolean {
+    if (cell.wall) return isWallCellInside(cell, this.size);
     return cell.x >= 0 && cell.z >= 0 && cell.x < this.size && cell.z < this.size;
   }
 

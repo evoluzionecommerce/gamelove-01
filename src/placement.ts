@@ -21,8 +21,8 @@
 // Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica.
 import * as THREE from 'three';
 import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, cellToWorld } from './constants';
-import { CONTACT_SHADOW } from './furniture/kit';
-import { buildFurniture } from './furniture/builder';
+import { CONTACT_SHADOW, LIGHT_PATCH } from './furniture/kit';
+import { buildFurniture, furnitureBounds } from './furniture/builder';
 import { findPreset, presetForBase } from './furniture/presets';
 import { baseOf, cloneSpec, normalizeSpec, sameSpec, specKey } from './furniture/spec';
 import type { ColorSlotId, FurnitureSpec, StyleId } from './furniture/types';
@@ -31,6 +31,7 @@ import { paletteCss, type PaletteId } from './palette';
 import type { Room } from './room';
 import type { RoomDoc } from './roomDoc';
 import type { View } from './view';
+import { allSpots, clampSpot, isWallItem, otherWall, otherWallSpots, placementToSpot, spotToPlacement, wallPointOnRay } from './walls';
 
 /** Cosa sta facendo il giocatore in questo momento. */
 export type Tool =
@@ -360,11 +361,6 @@ export function createPlacement(opts: {
     return { x: (hit.x + ROOM_HALF) / CELL_SIZE, z: (hit.z + ROOM_HALF) / CELL_SIZE };
   }
 
-  /** Punto del pavimento sotto il mouse. */
-  function groundPointInCells(): { x: number; z: number } | null {
-    return lastPointer ? groundPointAt(lastPointer.x, lastPointer.y) : null;
-  }
-
   /** Vero se il punto dello schermo tocca l'anteprima del mobile in mano (il modello o le sue celle). */
   function touchesGhost(x: number, y: number): boolean {
     if (!ghost || !ghost.visible || !target) return false;
@@ -374,14 +370,32 @@ export function createPlacement(opts: {
     if (!p) return false;
     const cx = Math.floor(p.x);
     const cz = Math.floor(p.z);
-    return target.cells.some((c) => c.x === cx && c.z === cz);
+    return target.cells.some((c) => !c.wall && c.x === cx && c.z === cz);
   }
 
   /**
    * Il posto libero più vicino a `start` dove il mobile ci sta (per l'anteprima
    * col dito, che non ha un puntatore da seguire). Se non c'è, resta `start`.
+   * Porte e finestre cercano solo lungo le pareti (e la parete decide la rotazione).
    */
-  function freeSpotNear(spec: FurnitureSpec, rotation: Rotation, start: Cell): Cell {
+  function freeSpotNear(spec: FurnitureSpec, rotation: Rotation, start: Cell): { origin: Cell; rotation: Rotation } {
+    if (isWallItem(spec)) {
+      let best: { origin: Cell; rotation: Rotation } | null = null;
+      let bestDist = Infinity;
+      for (const spot of allSpots(spec)) {
+        const placed = spotToPlacement(spot);
+        const dist = (placed.origin.x - start.x) ** 2 + (placed.origin.z - start.z) ** 2;
+        if (dist < bestDist && grid.canPlace(placedFootprint(spec, placed.rotation, placed.origin).cells)) {
+          best = placed;
+          bestDist = dist;
+        }
+      }
+      return best ?? spotToPlacement(clampSpot(spec, 'right', start.x));
+    }
+    return { origin: freeFloorSpotNear(spec, rotation, start), rotation };
+  }
+
+  function freeFloorSpotNear(spec: FurnitureSpec, rotation: Rotation, start: Cell): Cell {
     let best: Cell | null = null;
     let bestDist = Infinity;
     for (let x = -3; x <= GRID_SIZE; x++) {
@@ -468,7 +482,9 @@ export function createPlacement(opts: {
   function setGlow(group: THREE.Object3D, color: number): void {
     group.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
-        o.material.emissive.setHex(color);
+        // Alcuni pezzi (il vetro) hanno già una luce propria: il bagliore si aggiunge.
+        const base = (o.material.userData.baseEmissive as number | undefined) ?? 0;
+        o.material.emissive.setHex(base).add(new THREE.Color(color));
       }
     });
   }
@@ -505,7 +521,7 @@ export function createPlacement(opts: {
     const keep = ghost ? { position: ghost.position.clone(), angle: ghost.rotation.y } : null;
     ghost = buildFurniture(spec);
     ghost.traverse((o) => {
-      if (o.name === CONTACT_SHADOW) o.visible = false;
+      if (o.name === CONTACT_SHADOW || o.name === LIGHT_PATCH) o.visible = false;
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
         o.castShadow = false;
         o.receiveShadow = false;
@@ -557,7 +573,9 @@ export function createPlacement(opts: {
     g.visible = true;
   }
 
-  function showTiles(cells: Cell[], color: number, opacity: number): void {
+  /** Riquadri sulle celle del pavimento (le celle di muro di porte e finestre non si colorano). */
+  function showTiles(allCells: Cell[], color: number, opacity: number): void {
+    const cells = allCells.filter((c) => !c.wall);
     while (tiles.children.length < cells.length) tiles.add(createTile());
     tiles.children.forEach((tile, i) => {
       const cell = cells[i];
@@ -590,14 +608,11 @@ export function createPlacement(opts: {
       hoveredItemId = null;
       applyGlows();
       const g = ensureGhost(tool.spec);
-      const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
       // Col mouse il centro dell'impronta segue il puntatore e "scatta" sulle
       // celle; se il puntatore esce, l'anteprima resta dov'era. Col dito la
       // posizione la decidono trascinamento e tocchi (vedi gli eventi).
-      if (!inputTouch) {
-        const p = groundPointInCells();
-        if (p) holdOrigin = { x: Math.round(p.x + grab.x - w / 2), z: Math.round(p.z + grab.z - d / 2) };
-      }
+      if (!inputTouch && lastPointer) aimHeldAt(lastPointer.x, lastPointer.y);
+      const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
       const origin = holdOrigin;
       const tooFar =
         !origin ||
@@ -670,7 +685,9 @@ export function createPlacement(opts: {
     if (repeat && !tool.movingFrom && tool.storageIndex === null) {
       // Col dito l'anteprima della copia dopo si sposta nel posto libero più vicino.
       if (inputTouch) {
-        holdOrigin = freeSpotNear(tool.spec, tool.rotation, target.origin);
+        const spot = freeSpotNear(tool.spec, tool.rotation, target.origin);
+        holdOrigin = spot.origin;
+        tool = { ...tool, rotation: spot.rotation };
         ghostSnap = true;
       }
       refresh();
@@ -708,11 +725,13 @@ export function createPlacement(opts: {
     // Dove compare l'anteprima: dov'era il mobile (Sposta); col dito, che non
     // ha un puntatore da seguire, nel posto libero più vicino al centro della
     // stanza (o al mobile copiato); col mouse appena il puntatore entra.
-    holdOrigin = from.movingFrom
-      ? { ...from.movingFrom.origin }
-      : inputTouch
-        ? freeSpotNear(spec, rotation, near ?? { x: Math.floor(GRID_SIZE / 2) - 1, z: Math.floor(GRID_SIZE / 2) - 1 })
-        : null;
+    holdOrigin = null;
+    if (from.movingFrom) holdOrigin = { ...from.movingFrom.origin };
+    else if (inputTouch) {
+      const spot = freeSpotNear(spec, rotation, near ?? { x: Math.floor(GRID_SIZE / 2) - 1, z: Math.floor(GRID_SIZE / 2) - 1 });
+      holdOrigin = spot.origin;
+      rotation = spot.rotation;
+    }
     ghostSnap = true;
     setTool({
       kind: 'holding',
@@ -728,19 +747,25 @@ export function createPlacement(opts: {
     const item = selectedItem();
     if (!item) return;
     const mesh = meshes.get(item.id);
-    const rotation = ((item.rotation + 1) % 4) as Rotation;
+    // Porte e finestre non girano: passano sull'altra parete, allo stesso punto.
+    // Se lì è occupato, si prova accanto (il posto libero più vicino su quella parete).
+    const spot = isWallItem(item.spec) ? placementToSpot(item.origin, item.rotation) : null;
+    const swaps = spot ? otherWallSpots(item.spec, spot).map(spotToPlacement) : null;
+    const rotation = swaps ? swaps[0].rotation : (((item.rotation + 1) % 4) as Rotation);
     const old = placedFootprint(item.spec, item.rotation, item.origin);
     const next = placedFootprint(item.spec, rotation, { x: 0, z: 0 });
     // Si prova a girarlo intorno al suo centro; se non c'è spazio, tenendo
     // ferma la cella d'origine; se ancora niente, fa "no" con la testa.
     const cx = item.origin.x + old.w / 2;
     const cz = item.origin.z + old.d / 2;
-    const candidates: Cell[] = [
-      { x: Math.round(cx - next.w / 2), z: Math.round(cz - next.d / 2) },
-      { x: Math.floor(cx - next.w / 2), z: Math.floor(cz - next.d / 2) },
-      { x: Math.ceil(cx - next.w / 2), z: Math.ceil(cz - next.d / 2) },
-      { ...item.origin },
-    ];
+    const candidates: Cell[] = swaps
+      ? swaps.map((p) => p.origin)
+      : [
+          { x: Math.round(cx - next.w / 2), z: Math.round(cz - next.d / 2) },
+          { x: Math.floor(cx - next.w / 2), z: Math.floor(cz - next.d / 2) },
+          { x: Math.ceil(cx - next.w / 2), z: Math.ceil(cz - next.d / 2) },
+          { ...item.origin },
+        ];
     for (const origin of candidates) {
       const moved = grid.moveItem(item.id, origin, rotation);
       if (!moved) continue;
@@ -902,6 +927,15 @@ export function createPlacement(opts: {
   /** Ruota il mobile in mano (l'anteprima gira intorno al suo centro). */
   function rotateHeld(): void {
     if (tool.kind !== 'holding') return;
+    if (isWallItem(tool.spec)) {
+      // Porte e finestre: si passa sull'altra parete, allo stesso punto.
+      const spot = holdOrigin ? placementToSpot(holdOrigin, tool.rotation) : null;
+      const next = spotToPlacement(otherWall(tool.spec, spot ?? { side: 'right', offset: 0 }));
+      if (holdOrigin) holdOrigin = next.origin;
+      tool = { ...tool, rotation: next.rotation };
+      refresh();
+      return;
+    }
     const rotation = ((tool.rotation + 1) % 4) as Rotation;
     if (holdOrigin) {
       const old = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
@@ -955,24 +989,57 @@ export function createPlacement(opts: {
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
   }
 
-  /** Inizio di un trascinamento col dito: il punto dell'anteprima sotto il dito
-   *  resta sotto il dito per tutto il gesto (niente salti). */
-  function startTouchDrag(x: number, y: number): void {
-    if (tool.kind !== 'holding' || !holdOrigin) return;
+  /**
+   * Distanza tra il punto dello schermo (x, y) e il centro di un mobile fatto
+   * come `spec`, posato in `origin` con `rotation`: tenendola per tutto il
+   * trascinamento, il punto preso resta sotto il dito (niente salti).
+   * Per porte e finestre conta solo la distanza lungo la parete (in `grab.x`).
+   */
+  function grabOffset(spec: FurnitureSpec, rotation: Rotation, origin: Cell, x: number, y: number): { x: number; z: number } {
+    const { w, d } = placedFootprint(spec, rotation, { x: 0, z: 0 });
+    if (isWallItem(spec)) {
+      const spot = placementToSpot(origin, rotation);
+      setRayAt(x, y);
+      const p = wallPointOnRay(raycaster.ray);
+      if (!spot || p.side !== spot.side) return { x: 0, z: 0 };
+      return { x: spot.offset + Math.max(w, d) / 2 - p.along, z: 0 };
+    }
     const p = groundPointAt(x, y);
-    if (!p) return;
-    const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
-    grab.x = holdOrigin.x + w / 2 - p.x;
-    grab.z = holdOrigin.z + d / 2 - p.z;
+    if (!p) return { x: 0, z: 0 };
+    return { x: origin.x + w / 2 - p.x, z: origin.z + d / 2 - p.z };
   }
 
-  /** Il dito trascina l'anteprima, tenendo la stessa distanza dal dito di quando è partito. */
-  function dragGhostTo(x: number, y: number): void {
+  /** Inizio di un trascinamento col dito: il punto dell'anteprima sotto il dito resta sotto il dito. */
+  function startTouchDrag(x: number, y: number): void {
+    if (tool.kind !== 'holding' || !holdOrigin) return;
+    Object.assign(grab, grabOffset(tool.spec, tool.rotation, holdOrigin, x, y));
+  }
+
+  /**
+   * Porta l'anteprima del mobile in mano sotto il punto dello schermo (x, y),
+   * tenendo la distanza `grab`. Porte e finestre scorrono lungo la parete più
+   * vicina (e la parete decide da che parte guardano: vedi walls.ts).
+   */
+  function aimHeldAt(x: number, y: number): void {
     if (tool.kind !== 'holding') return;
+    if (isWallItem(tool.spec)) {
+      setRayAt(x, y);
+      const p = wallPointOnRay(raycaster.ray);
+      const len = footprintLength(tool.spec);
+      const placed = spotToPlacement(clampSpot(tool.spec, p.side, p.along + grab.x - len / 2));
+      holdOrigin = placed.origin;
+      if (placed.rotation !== tool.rotation) tool = { ...tool, rotation: placed.rotation };
+      return;
+    }
     const p = groundPointAt(x, y);
     if (!p) return;
     const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
     holdOrigin = { x: Math.round(p.x + grab.x - w / 2), z: Math.round(p.z + grab.z - d / 2) };
+  }
+
+  /** Il dito trascina l'anteprima, tenendo la stessa distanza dal dito di quando è partito. */
+  function dragGhostTo(x: number, y: number): void {
+    aimHeldAt(x, y);
     refresh();
   }
 
@@ -984,10 +1051,9 @@ export function createPlacement(opts: {
         placeHeld(repeat);
         return;
       }
-      const p = groundPointAt(x, y);
-      if (!p) return;
-      const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
-      holdOrigin = { x: Math.round(p.x - w / 2), z: Math.round(p.z - d / 2) };
+      grab.x = 0;
+      grab.z = 0;
+      aimHeldAt(x, y);
       refresh();
       return;
     }
@@ -1101,15 +1167,7 @@ export function createPlacement(opts: {
         } else if (tool.kind === 'idle' && start.onSelected) {
           // Trascini il mobile selezionato: lo prendi in mano e lo porti.
           const item = selectedItem();
-          if (item && !start.touch) {
-            const p = groundPointAt(start.x, start.y);
-            const { w, d } = placedFootprint(item.spec, item.rotation, item.origin);
-            if (p) {
-              grab.x = item.origin.x + w / 2 - p.x;
-              grab.z = item.origin.z + d / 2 - p.z;
-            }
-          }
-          const savedGrab = { ...grab };
+          const savedGrab = item && !start.touch ? grabOffset(item.spec, item.rotation, item.origin, start.x, start.y) : { ...grab };
           moveSelected();
           if (!start.touch) Object.assign(grab, savedGrab);
           else startTouchDrag(start.x, start.y);
@@ -1434,7 +1492,7 @@ export function createPlacement(opts: {
       const item = selectedItem();
       const mesh = item ? meshes.get(item.id) : undefined;
       if (!mesh) return null;
-      const box = new THREE.Box3().setFromObject(mesh);
+      const box = furnitureBounds(mesh);
       return box.isEmpty() ? null : box;
     },
 
@@ -1442,7 +1500,7 @@ export function createPlacement(opts: {
       const item = selectedItem();
       const mesh = item ? meshes.get(item.id) : undefined;
       if (!mesh) return null;
-      const box = new THREE.Box3().setFromObject(mesh);
+      const box = furnitureBounds(mesh);
       if (box.isEmpty()) return null;
       const rect = canvas.getBoundingClientRect();
       let minX = Infinity;
@@ -1463,6 +1521,12 @@ export function createPlacement(opts: {
       return { x: (minX + maxX) / 2, top: minY, bottom: maxY };
     },
   };
+}
+
+/** Quante celle è lungo un mobile (il lato lungo dell'impronta: per porte e finestre, lungo la parete). */
+function footprintLength(spec: FurnitureSpec): number {
+  const { w, d } = placedFootprint(spec, 0, { x: 0, z: 0 });
+  return Math.max(w, d);
 }
 
 /** "Carta d'identità" di un mobile posato: base e posizione, senza scelte né colori (vedi applyDoc). */

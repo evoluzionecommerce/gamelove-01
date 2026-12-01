@@ -1,0 +1,148 @@
+// Le regole delle pareti, tutte qui: porte e finestre (le basi con `wall` in
+// furniture/types.ts) si agganciano a una delle due pareti visibili e
+// scorrono lungo di essa. Qui si decide:
+// - quale parete corrisponde a quale rotazione del modello (l'orientamento lo
+//   decide la parete, non la rotazione libera);
+// - quali celle occupa un elemento a parete: le sue "celle di muro" (due
+//   elementi sullo stesso pezzo di muro non si sovrappongono) e, per la porta,
+//   anche le celle del pavimento davanti (lì non si posano mobili);
+// - verso quale parete e in che punto porta il dito o il mouse.
+// Niente disegno qui: i modelli stanno in furniture/bases/porta.ts e finestra.ts.
+import * as THREE from 'three';
+import { CELL_SIZE, GRID_SIZE, ROOM_HALF, WALL_HEIGHT } from './constants';
+import { findBase } from './furniture/bases';
+import { footprintOf } from './furniture/spec';
+import type { FurnitureSpec } from './furniture/types';
+import type { Cell, Rotation } from './grid';
+
+/** Le due pareti visibili: sinistra (lungo z, dietro la colonna x = 0) e destra (lungo x, dietro la riga z = 0). */
+export type WallSide = 'left' | 'right';
+
+/**
+ * La rotazione del modello su ogni parete: il "dietro" del modello (verso -z
+ * quando non è ruotato) va contro il muro. Sulla destra non si ruota; sulla
+ * sinistra sono tre quarti di giro (il davanti guarda verso +x).
+ */
+const ROTATION_OF: Record<WallSide, Rotation> = { right: 0, left: 3 };
+
+/** Un posto su una parete: quale parete e la prima cella occupata lungo il muro. */
+export interface WallSpot {
+  side: WallSide;
+  offset: number;
+}
+
+/** Vero se il mobile si aggancia a una parete (porta, finestra). */
+export function isWallItem(spec: FurnitureSpec): boolean {
+  return !!findBase(spec.base)?.wall;
+}
+
+/** La parete che corrisponde a una rotazione (null = rotazione non valida a parete). */
+export function wallSideOf(rotation: Rotation): WallSide | null {
+  if (rotation === ROTATION_OF.right) return 'right';
+  if (rotation === ROTATION_OF.left) return 'left';
+  return null;
+}
+
+/** Quante celle di muro occupa (la larghezza scelta). */
+function lengthOf(spec: FurnitureSpec): number {
+  return footprintOf(spec).width;
+}
+
+/** Da posto sulla parete a "cella d'origine + rotazione", come per ogni mobile. */
+export function spotToPlacement(spot: WallSpot): { origin: Cell; rotation: Rotation } {
+  return spot.side === 'right'
+    ? { origin: { x: spot.offset, z: 0 }, rotation: ROTATION_OF.right }
+    : { origin: { x: 0, z: spot.offset }, rotation: ROTATION_OF.left };
+}
+
+/** L'inverso: dove sta sulla parete un elemento posato (null se non è su una parete). */
+export function placementToSpot(origin: Cell, rotation: Rotation): WallSpot | null {
+  const side = wallSideOf(rotation);
+  if (!side) return null;
+  return { side, offset: side === 'right' ? origin.x : origin.z };
+}
+
+/** Il posto più vicino a `offset` dove l'elemento entra tutto nella parete. */
+export function clampSpot(spec: FurnitureSpec, side: WallSide, offset: number): WallSpot {
+  const max = GRID_SIZE - lengthOf(spec);
+  return { side, offset: Math.min(Math.max(Math.round(offset), 0), Math.max(max, 0)) };
+}
+
+/** Lo stesso punto sull'altra parete (il pulsante "Ruota" di porte e finestre cambia parete). */
+export function otherWall(spec: FurnitureSpec, spot: WallSpot): WallSpot {
+  return clampSpot(spec, spot.side === 'right' ? 'left' : 'right', spot.offset);
+}
+
+/**
+ * I posti sull'altra parete, dal più vicino allo stesso punto al più lontano:
+ * se lì c'è già qualcosa, si prova accanto.
+ */
+export function otherWallSpots(spec: FurnitureSpec, spot: WallSpot): WallSpot[] {
+  const target = otherWall(spec, spot);
+  return allSpots(spec)
+    .filter((s) => s.side === target.side)
+    .sort((a, b) => Math.abs(a.offset - target.offset) - Math.abs(b.offset - target.offset));
+}
+
+/** Tutti i posti possibili, su tutte e due le pareti (per cercare un posto libero). */
+export function allSpots(spec: FurnitureSpec): WallSpot[] {
+  const spots: WallSpot[] = [];
+  for (const side of ['right', 'left'] as const) {
+    for (let offset = 0; offset <= GRID_SIZE - lengthOf(spec); offset++) spots.push({ side, offset });
+  }
+  return spots;
+}
+
+/**
+ * Le celle occupate da un elemento a parete, date le celle del pavimento
+ * davanti a lui (`floorCells`, quelle dell'impronta normale): per ognuna una
+ * cella di muro (stesse coordinate, con `wall`); la porta tiene in più le
+ * celle del pavimento, la finestra no (sotto ci può stare un mobile basso).
+ * Con una rotazione che non è di nessuna parete non occupa niente (= non si posa).
+ */
+export function wallCells(spec: FurnitureSpec, rotation: Rotation, floorCells: Cell[]): Cell[] {
+  const side = wallSideOf(rotation);
+  const rules = findBase(spec.base)?.wall;
+  if (!side || !rules) return [];
+  const wall = floorCells.map((c) => ({ x: c.x, z: c.z, wall: side }));
+  return rules.blocksFloor ? [...wall, ...floorCells] : wall;
+}
+
+/** Vero se è una cella di muro che esiste (una delle prime celle lungo la sua parete). */
+export function isWallCellInside(cell: Cell, size: number): boolean {
+  const along = cell.wall === 'right' ? cell.x : cell.z;
+  const across = cell.wall === 'right' ? cell.z : cell.x;
+  return across === 0 && along >= 0 && along < size;
+}
+
+/**
+ * La parete e il punto lungo di essa (in celle, con i decimali) indicati da un
+ * raggio dello schermo (dito o mouse):
+ * - se il raggio tocca una parete (sopra il pavimento), quella;
+ * - altrimenti, dal punto del pavimento, la parete più vicina.
+ */
+export function wallPointOnRay(ray: THREE.Ray): { side: WallSide; along: number } {
+  const toCells = (v: number) => (v + ROOM_HALF) / CELL_SIZE;
+  let best: { side: WallSide; along: number; t: number } | null = null;
+  const planes: [WallSide, 'x' | 'z'][] = [
+    ['right', 'z'],
+    ['left', 'x'],
+  ];
+  for (const [side, axis] of planes) {
+    const dir = ray.direction[axis];
+    if (Math.abs(dir) < 1e-6) continue;
+    const t = (-ROOM_HALF - ray.origin[axis]) / dir;
+    if (t < 0) continue;
+    const hit = ray.at(t, new THREE.Vector3());
+    const along = toCells(axis === 'z' ? hit.x : hit.z);
+    const onWall = hit.y >= -0.2 && hit.y <= WALL_HEIGHT + 0.4 && along >= -0.3 && along <= GRID_SIZE + 0.3;
+    if (onWall && (!best || t < best.t)) best = { side, along, t };
+  }
+  if (best) return { side: best.side, along: best.along };
+
+  const ground = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+  if (!ground) return { side: 'right', along: GRID_SIZE / 2 };
+  const x = toCells(ground.x);
+  const z = toCells(ground.z);
+  return z <= x ? { side: 'right', along: x } : { side: 'left', along: z };
+}

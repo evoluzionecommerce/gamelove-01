@@ -305,3 +305,153 @@ export function lampShade(kit: Kit, s: StyleRules, kind: ShadeKind, r: number, h
     kit.cylinder(top * 1.04, top * 1.04, 0.022, c.dark, x, y + h - 0.022, z, 16);
   }
 }
+
+// ---------- Porte e finestre (pezzi a parete) ----------
+// Il modello di un elemento a parete ha il "dietro" contro il muro: il filo
+// del muro è a z = WALL_FACE. Il battiscopa della stanza sporge di 0.05 dal
+// muro: le ante delle porte stanno davanti a lui.
+
+/** Il filo del muro nel modello a parete (il dietro della cella). */
+export const WALL_FACE = -0.5;
+/** Quanto sporge la cornice dal muro: le ante e i vetri stanno più indietro, così sembrano "dentro" il muro. */
+export const CASING_T = 0.1;
+
+/**
+ * Cornice intorno a un'apertura nel muro larga `ow` e alta `oh`, con la base
+ * a quota `y0`. Moderno: listelli piatti e sottili. Classico: più larga, con
+ * un capitello in alto e (con `plinths`, sulle porte) due dadi alla base.
+ * `sill` aggiunge il listello sotto l'apertura (finestre).
+ * Restituisce la larghezza dei listelli.
+ */
+export function casing(kit: Kit, s: StyleRules, ow: number, oh: number, y0: number, c: Tones, sill: boolean, plinths: boolean): number {
+  const b = s.finials ? 0.11 : 0.06;
+  const z = WALL_FACE + CASING_T / 2 + 0.001;
+  for (const sx of [-1, 1]) slab(kit, s, b, oh + b, CASING_T, c.main, sx * (ow / 2 + b / 2), y0, z);
+  slab(kit, s, ow + b * 2, b, CASING_T, c.main, 0, y0 + oh, z);
+  if (sill) slab(kit, s, ow + b * 2, b, CASING_T, c.main, 0, y0 - b, z);
+  if (s.finials) {
+    // Capitello: due gradini sopra la traversa.
+    const top = y0 + oh + b;
+    slab(kit, s, ow + b * 2 + 0.06, 0.04, CASING_T + 0.03, c.dark, 0, top, z + 0.015);
+    slab(kit, s, ow + b * 2 + 0.12, 0.05, CASING_T + 0.06, c.main, 0, top + 0.04, z + 0.03);
+    if (plinths) {
+      for (const sx of [-1, 1]) slab(kit, s, b + 0.025, 0.24, CASING_T + 0.02, c.dark, sx * (ow / 2 + b / 2), 0, z + 0.01);
+    }
+  }
+  return b;
+}
+
+export type DoorPanel = 'liscia' | 'pannelli' | 'vetro';
+/** Spessore di un'anta di porta. */
+const LEAF_T = 0.04;
+
+/**
+ * Anta di una porta larga `w` e alta `h`, col cardine nell'origine: si
+ * allunga verso +x (`dir` = 1) o verso -x (`dir` = -1), il dietro a z = 0.
+ * Liscia, a pannelli (in rilievo nel classico, a scanalature nel moderno) o
+ * con il vetro in alto (a riquadri nel classico).
+ */
+export function doorLeaf(kit: Kit, s: StyleRules, w: number, h: number, kind: DoorPanel, c: Tones, glass: number, dir: 1 | -1): void {
+  const cx = (dir * w) / 2;
+  const zf = LEAF_T; // faccia davanti
+  slab(kit, s, w, h, LEAF_T, c.main, cx, 0, LEAF_T / 2);
+  const m = Math.min(0.1, w * 0.16); // bordo intorno ai pannelli
+  if (kind === 'pannelli') {
+    if (s.finials) {
+      // Due pannelli in rilievo: piccolo in alto, grande in basso.
+      const gap = 0.08;
+      const hTop = (h - m * 2 - gap) * 0.38;
+      const hBot = h - m * 2 - gap - hTop;
+      kit.rbox(w - m * 2, hBot, 0.014, c.light, cx, m, zf + 0.007, 0.01);
+      kit.rbox(w - m * 2, hTop, 0.014, c.light, cx, m + hBot + gap, zf + 0.007, 0.01);
+    } else {
+      // Scanalature orizzontali, a distanza regolare.
+      for (let i = 1; i <= 4; i++) kit.rbox(w - m, 0.014, 0.008, c.dark, cx, (h * i) / 5, zf + 0.004, 0.003);
+    }
+  } else if (kind === 'vetro') {
+    const gw = s.finials ? w - m * 2 : Math.max(0.12, w * 0.28);
+    const gh = h * (s.finials ? 0.5 : 0.62);
+    const gy = h - m - gh;
+    const gx = s.finials ? cx : cx - dir * (w * 0.12); // nel moderno una striscia verso il cardine
+    kit.glass(gw, gh, 0.012, glass, gx, gy, zf + 0.002);
+    if (s.finials) {
+      // Riquadri: una croce di listelli sul vetro.
+      kit.rbox(0.025, gh, 0.016, c.main, gx, gy, zf + 0.01, 0.004);
+      for (const k of [1, 2]) kit.rbox(gw, 0.025, 0.016, c.main, gx, gy + (gh * k) / 3, zf + 0.01, 0.004);
+      // Pannello in rilievo sotto il vetro.
+      kit.rbox(w - m * 2, gy - m * 2, 0.014, c.light, cx, m, zf + 0.007, 0.01);
+    }
+  }
+}
+
+export type DoorHandle = 'leva' | 'pomello' | 'maniglione';
+
+/** Maniglia di una porta sulla faccia davanti dell'anta (`x` = dal cardine, verso `dir`). */
+export function doorHandle(kit: Kit, s: StyleRules, kind: DoorHandle, x: number, color: number, dir: 1 | -1): void {
+  const z = LEAF_T;
+  const y = 1.0;
+  if (kind === 'maniglione') {
+    // Barra verticale lunga, staccata dall'anta da due piedini.
+    for (const dy of [-0.3, 0.3]) kit.rbox(0.025, 0.025, 0.05, color, x, y + dy - 0.012, z + 0.025, 0.006);
+    kit.rbox(0.03, 0.72, 0.03, color, x, y - 0.36, z + 0.06, s.finials ? 0.012 : 0.006);
+    return;
+  }
+  // Rosetta (piastrina) sotto la maniglia: tonda nel classico, quadrata nel moderno.
+  if (s.finials) kit.cylinder(0.04, 0.04, 0.012, color, x, y, z + 0.006, 12).rotation.x = Math.PI / 2;
+  else kit.rbox(0.06, 0.06, 0.01, color, x, y - 0.03, z + 0.005, 0.004);
+  if (kind === 'pomello') {
+    kit.ball(s.finials ? 0.045 : 0.038, color, x, y, z + 0.06, 10);
+    kit.cylinder(0.014, 0.014, 0.04, color, x, y, z + 0.01, 6).rotation.x = Math.PI / 2;
+    return;
+  }
+  // Leva: un braccetto orizzontale verso il cardine.
+  kit.rbox(0.02, 0.02, 0.05, color, x, y - 0.01, z + 0.025, 0.005);
+  kit.rbox(0.13, 0.025, 0.025, color, x - dir * 0.055, y - 0.012, z + 0.05, 0.01);
+}
+
+/**
+ * Anta di una finestra (w x h, base a quota `y`): telaio sottile intorno al
+ * vetro. Nel classico il vetro è diviso a riquadri (inglesine).
+ * `zBack` = dove sta il vetro (il telaio sporge un poco davanti).
+ */
+export function windowSash(kit: Kit, s: StyleRules, w: number, h: number, x: number, y: number, zBack: number, c: Tones, glass: number): void {
+  const f = s.finials ? 0.05 : 0.035; // larghezza del telaio
+  const t = 0.035;
+  const z = zBack + t / 2;
+  kit.glass(w - f, h - f, 0.01, glass, x, y + f / 2, zBack);
+  for (const sx of [-1, 1]) kit.rbox(f, h, t, c.light, x + sx * (w / 2 - f / 2), y, z, 0.005);
+  for (const yy of [y, y + h - f]) kit.rbox(w - f * 2, f, t, c.light, x, yy, z, 0.005);
+  if (s.finials) {
+    const cols = w > 0.5 ? 2 : 1;
+    const rows = 3;
+    for (let i = 1; i < cols; i++) kit.rbox(0.02, h - f * 2, 0.02, c.light, x - w / 2 + (w * i) / cols, y + f, z, 0.003);
+    for (let i = 1; i < rows; i++) kit.rbox(w - f * 2, 0.02, 0.02, c.light, x, y + f + ((h - f * 2) * i) / rows - 0.01, z, 0.003);
+  }
+}
+
+/**
+ * Tenda laterale larga `w`, appesa a quota `top` e lunga fino a `bottom`,
+ * centrata in (x, z). Moderno: un telo dritto con le pieghe. Classico:
+ * raccolta a metà da una fascia (si stringe e poi si riapre).
+ */
+export function curtain(kit: Kit, s: StyleRules, w: number, top: number, bottom: number, x: number, z: number, c: Tones, side: 1 | -1): void {
+  const t = 0.05;
+  const h = top - bottom;
+  const folds = (cx: number, ww: number, y0: number, hh: number) => {
+    for (const k of [-1, 0, 1]) kit.rbox(0.018, hh * 0.96, 0.02, c.dark, cx + (k * ww) / 3.2, y0 + hh * 0.02, z + t / 2, 0.006);
+  };
+  if (!s.tufted) {
+    pad(kit, s, w, h, t, c.main, x, bottom, z);
+    folds(x, w, bottom, h);
+    return;
+  }
+  // Classico: la parte alta si stringe verso la fascia, sotto si riapre.
+  const tieY = bottom + h * 0.42;
+  const upH = top - tieY;
+  pad(kit, s, w, upH, t, c.main, x, tieY, z);
+  folds(x, w, tieY, upH);
+  const narrow = w * 0.55;
+  const nx = x + side * (w - narrow) / 2; // si raccoglie verso l'esterno
+  pad(kit, s, narrow, tieY - bottom, t * 1.3, c.main, nx, bottom, z);
+  kit.rbox(narrow + 0.03, 0.05, t * 1.6, c.deep, nx, tieY - 0.04, z, 0.015); // fascia
+}
