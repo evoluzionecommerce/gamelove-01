@@ -8,8 +8,8 @@
 // Un mobile "in mano" (dal catalogo, dal Deposito, spostato o duplicato) è un
 // fantasma semitrasparente:
 // - col mouse segue il puntatore, clic = posa (come sempre);
-// - col dito compare in un posto libero; lo trascini (l'anteprima sta un po'
-//   sopra il dito, così si vede) e lo posi quando alzi il dito. Un tocco
+// - col dito compare in un posto libero; lo trascini (il punto toccato resta
+//   sotto il dito, senza salti) e lo posi quando alzi il dito. Un tocco
 //   veloce sposta l'anteprima lì senza posarla; poi tocchi l'anteprima (o
 //   "Posa") per confermare.
 // Regola della vista: due dita = sposta e ingrandisci, sempre. Un dito
@@ -161,6 +161,8 @@ export interface Placement {
   putBackMoving(): boolean;
   /** Dove sta sullo schermo il mobile selezionato (null se non c'è o non si vede). */
   selectionAnchor(): SelectionAnchor | null;
+  /** Ingombro nel mondo del mobile selezionato (per avvicinare la vista in Modifica). */
+  selectionBox(): THREE.Box3 | null;
 }
 
 type Anim =
@@ -917,8 +919,6 @@ export function createPlacement(opts: {
 
   /** Quanto deve muoversi il dito (o il mouse) perché un tocco diventi un trascinamento. */
   const DRAG_THRESHOLD = { touch: 10, mouse: 5 };
-  /** Col dito l'anteprima sta tanto più in alto del dito, così il dito non la copre. */
-  const TOUCH_LIFT = 80;
 
   /** Le dita (o il mouse) appoggiate sul canvas adesso. */
   const pointers = new Map<number, { x: number; y: number }>();
@@ -955,13 +955,24 @@ export function createPlacement(opts: {
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
   }
 
-  /** Il dito trascina l'anteprima: il suo centro va un po' sopra il dito. */
-  function dragGhostTo(x: number, y: number): void {
-    if (tool.kind !== 'holding') return;
-    const p = groundPointAt(x, y - TOUCH_LIFT);
+  /** Inizio di un trascinamento col dito: il punto dell'anteprima sotto il dito
+   *  resta sotto il dito per tutto il gesto (niente salti). */
+  function startTouchDrag(x: number, y: number): void {
+    if (tool.kind !== 'holding' || !holdOrigin) return;
+    const p = groundPointAt(x, y);
     if (!p) return;
     const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
-    holdOrigin = { x: Math.round(p.x - w / 2), z: Math.round(p.z - d / 2) };
+    grab.x = holdOrigin.x + w / 2 - p.x;
+    grab.z = holdOrigin.z + d / 2 - p.z;
+  }
+
+  /** Il dito trascina l'anteprima, tenendo la stessa distanza dal dito di quando è partito. */
+  function dragGhostTo(x: number, y: number): void {
+    if (tool.kind !== 'holding') return;
+    const p = groundPointAt(x, y);
+    if (!p) return;
+    const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
+    holdOrigin = { x: Math.round(p.x + grab.x - w / 2), z: Math.round(p.z + grab.z - d / 2) };
     refresh();
   }
 
@@ -1085,6 +1096,7 @@ export function createPlacement(opts: {
       if (far) {
         const start = gesture;
         if (tool.kind === 'holding' && start.touch) {
+          startTouchDrag(start.x, start.y);
           gesture = { kind: 'drag', id: start.id, touch: true };
         } else if (tool.kind === 'idle' && start.onSelected) {
           // Trascini il mobile selezionato: lo prendi in mano e lo porti.
@@ -1100,6 +1112,7 @@ export function createPlacement(opts: {
           const savedGrab = { ...grab };
           moveSelected();
           if (!start.touch) Object.assign(grab, savedGrab);
+          else startTouchDrag(start.x, start.y);
           gesture = { kind: 'drag', id: start.id, touch: start.touch };
         } else {
           // Dal vuoto, senza niente in mano: si sposta la vista.
@@ -1415,6 +1428,14 @@ export function createPlacement(opts: {
       if (tool.kind !== 'holding' || !tool.movingFrom) return false;
       cancel();
       return true;
+    },
+
+    selectionBox() {
+      const item = selectedItem();
+      const mesh = item ? meshes.get(item.id) : undefined;
+      if (!mesh) return null;
+      const box = new THREE.Box3().setFromObject(mesh);
+      return box.isEmpty() ? null : box;
     },
 
     selectionAnchor() {

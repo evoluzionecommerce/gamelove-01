@@ -575,7 +575,8 @@ function createActionBar(placement: Placement): {
   let shown = false;
   return {
     update(state) {
-      const next = state.tool === 'idle' && !!state.selected;
+      // Mentre modifichi la barra sparisce: resta solo il mobile e il pannello.
+      const next = state.tool === 'idle' && !!state.selected && !state.editing;
       if (next && !shown) {
         // Ricompare con un piccolo "pop".
         el.classList.remove('show');

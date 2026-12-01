@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "telefono": "vite --host --port 5180 --strictPort"
   },
   "dependencies": {
     "three": "^0.187.0"

@@ -123,11 +123,31 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+// In Modifica la vista si avvicina al mobile (e lo segue se cambia forma o si passa
+// a un altro mobile); chiuso il pannello torna com'era. Zoom e spostamento a mano
+// restano liberi: si rifà il focus solo quando il mobile cambia.
+let editing = false;
+placement.onChange((state) => (editing = !!state.editing));
+let focusKey = '';
+function followEditing(): void {
+  const box = editing ? placement.selectionBox() : null;
+  if (!box) {
+    if (focusKey) view.unfocus();
+    focusKey = '';
+    return;
+  }
+  const r = (n: number) => Math.round(n * 10);
+  const key = [box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z].map(r).join(',');
+  if (key !== focusKey) view.focus(box);
+  focusKey = key;
+}
+
 // Ciclo di disegno: aggiorna le animazioni e ridisegna la scena a ogni fotogramma.
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((time) => {
   timer.update(time);
   const dt = timer.getDelta();
+  followEditing();
   view.update(dt);
   placement.update(dt);
   renderer.render(scene, camera);

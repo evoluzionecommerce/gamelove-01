@@ -11,6 +11,7 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 ## Comandi
 - `npm run dev` — dev server su http://localhost:5173 (nel pannello browser: config `gamelove-dev`)
 - `npm run build` — controllo tipi + build in `dist/`
+- `npm run telefono` — dev server aperto alla rete Wi-Fi di casa sulla porta 5180, per provare dall'iPhone di Alessio: aprire sul telefono l'indirizzo "Network" che stampa (es. `http://192.168.1.50:5180`)
 
 ## Struttura
 - `src/main.ts` — avvio: collega stanza, interazione, interfaccia, salvataggio; ciclo di disegno
@@ -38,6 +39,11 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 - Ogni funzione deve funzionare anche con il dito e su uno schermo stretto (telefono in verticale e in orizzontale, tablet).
 - Tastiera, passaggio del mouse e clic destro sono solo comodità da desktop: ogni azione ha anche un pulsante o un tocco.
 - Bersagli toccabili di almeno 44px, zone sicure del telefono rispettate, niente che esca dallo schermo.
+- Safari su iPhone (lezioni della Fase 5f):
+  - Il dito deve restare sul punto che ha toccato: niente anteprime spostate rispetto al dito (danno un salto fastidioso).
+  - I cassetti e i pannelli cambiano misura un attimo dopo l'apertura: tutto quello che dipende dallo spazio libero (zoom, posizioni) va ricalcolato quando cambia (`setInsets`, `resize`), non solo all'apertura.
+  - Sul telefono la ricarica non sempre prende il codice nuovo (soprattutto dall'icona della Home, che non ha il pulsante): per capire se è arrivato, chiedere di guardare un cambiamento visibile; i numeri si leggono con uno screenshot di Alessio.
+  - Le meta `apple-mobile-web-app-*` in `index.html` fanno aprire il gioco a tutto schermo dalla schermata Home.
 - Prima di chiudere una fase: prova nel pannello browser con `resize_window` (mobile 375x812, telefono in orizzontale, tablet, desktop).
 
 ## Come lavorare con Alessio

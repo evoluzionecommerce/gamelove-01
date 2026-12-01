@@ -32,6 +32,11 @@ export interface View {
   zoomBy(factor: number): void;
   /** Rimette la stanza intera al centro, con un'animazione. */
   center(): void;
+  /** Avvicina la vista a un oggetto (scatola nel mondo): lo mette al centro dello
+   *  spazio libero, grande. La prima volta ricorda la vista di prima. */
+  focus(box: THREE.Box3): void;
+  /** Torna alla vista di prima di `focus`, con un'animazione (se c'era un `focus`). */
+  unfocus(): void;
   /** Vero se la vista è già quella "intera e centrata". */
   isCentered(): boolean;
   /** Avvisa quando la vista è cambiata (serve a ricalcolare cosa c'è sotto il mouse). */
@@ -43,6 +48,8 @@ const MIN_ZOOM = 0.85;
 const MAX_ZOOM = 4;
 /** Un filo di aria intorno alla stanza quando entra intera. */
 const FIT_MARGIN = 1.06;
+/** Con `focus` lo zoom va al massimo (come col pizzico), ma l'oggetto non supera questa parte dello spazio libero. */
+const FOCUS_FILL = 0.95;
 
 export function createView(camera: THREE.OrthographicCamera, container: HTMLElement): View {
   // Ingombro della stanza come lo vede la telecamera (x a destra, y in alto).
@@ -75,10 +82,38 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
   let firstInsets = true;
   const listeners: (() => void)[] = [];
 
+  /** La vista prima di `focus` (null = nessun focus in corso). */
+  let beforeFocus: { zoom: number; pan: THREE.Vector2 } | null = null;
+  /** L'oggetto inquadrato da `focus`: se lo spazio libero cambia (il cassetto cresce,
+   *  il telefono gira) l'inquadratura si ricalcola. Null dopo un gesto a mano. */
+  let focusBox: THREE.Box3 | null = null;
+
+  /** Zoom e spostamento che mettono `box` grande al centro dello spazio libero "di arrivo". */
+  function focusGoal(box: THREE.Box3): { zoom: number; pan: THREE.Vector2 } {
+    // Ingombro dell'oggetto come lo vede la telecamera.
+    const b = new THREE.Box2();
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+      p.applyMatrix4(inv);
+      b.expandByPoint(new THREE.Vector2(p.x, p.y));
+    }
+    const size = b.getSize(new THREE.Vector2());
+    // Si misura con lo spazio libero "di arrivo" (i cassetti si aprono mentre la vista si muove).
+    const availW = Math.max(width - insetsGoal.left - insetsGoal.right, 60);
+    const availH = Math.max(height - insetsGoal.top - insetsGoal.bottom, 60);
+    const upp = Math.max(size.x / (availW * FOCUS_FILL), size.y / (availH * FOCUS_FILL), 1e-6);
+    const z = THREE.MathUtils.clamp(fitScale(insetsGoal) / upp, 1, MAX_ZOOM);
+    // Con lo spostamento uguale a (oggetto - centro stanza) l'oggetto sta al centro dello spazio libero.
+    const np = b.getCenter(new THREE.Vector2()).sub(roomCenter);
+    clampPan(np);
+    return { zoom: z, pan: np };
+  }
+
   /** Quante unità della telecamera fa un pixel, con lo zoom a 1. */
-  function fitScale(): number {
-    const availW = Math.max(width - insets.left - insets.right, 60);
-    const availH = Math.max(height - insets.top - insets.bottom, 60);
+  function fitScale(ins: Insets = insets): number {
+    const availW = Math.max(width - ins.left - ins.right, 60);
+    const availH = Math.max(height - ins.top - ins.bottom, 60);
     return Math.max(roomSize.x / availW, roomSize.y / availH) * FIT_MARGIN;
   }
 
@@ -125,6 +160,7 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
     width = Math.max(container.clientWidth, 1);
     height = Math.max(container.clientHeight, 1);
     apply();
+    if (focusBox) goal = focusGoal(focusBox);
   }
 
   return {
@@ -164,10 +200,12 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
         Object.assign(insets, next);
         apply();
       }
+      if (focusBox) goal = focusGoal(focusBox);
     },
 
     panBy(dx, dy) {
       goal = null;
+      focusBox = null;
       const upp = fitScale() / zoom;
       pan.x -= dx * upp;
       pan.y += dy * upp;
@@ -177,6 +215,7 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
 
     zoomAt(x, y, factor) {
       goal = null;
+      focusBox = null;
       const next = zoomAround(x, y, factor, zoom, pan);
       zoom = next.zoom;
       pan.copy(next.pan);
@@ -184,6 +223,7 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
     },
 
     zoomBy(factor) {
+      focusBox = null;
       const from = goal ?? { zoom, pan };
       const ax = insets.left + (width - insets.left - insets.right) / 2;
       const ay = insets.top + (height - insets.top - insets.bottom) / 2;
@@ -191,7 +231,23 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
     },
 
     center() {
+      beforeFocus = null;
+      focusBox = null;
       goal = { zoom: 1, pan: new THREE.Vector2() };
+    },
+
+    focus(box) {
+      if (box.isEmpty()) return;
+      if (!beforeFocus) beforeFocus = goal ? { zoom: goal.zoom, pan: goal.pan.clone() } : { zoom, pan: pan.clone() };
+      focusBox = box.clone();
+      goal = focusGoal(focusBox);
+    },
+
+    unfocus() {
+      focusBox = null;
+      if (!beforeFocus) return;
+      goal = beforeFocus;
+      beforeFocus = null;
     },
 
     isCentered() {
