@@ -1231,16 +1231,21 @@ body {
     display: none;
   }
 
-  /* Le schede vanno a capo invece di scorrere di lato: si vedono tutte */
+  /* Le schede vanno a capo invece di scorrere di lato: si vedono tutte.
+     Strette quanto basta perché le otto (sette e il Deposito) stiano in due righe
+     su un telefono largo 375px. */
   .catalog .tabs {
     flex-wrap: wrap;
+    gap: 3px;
     padding-bottom: 2px;
   }
 
   .catalog .tab {
     min-height: 44px;
     align-items: center;
-    padding: 4px 12px;
+    padding: 4px 7px;
+    font-size: 10.5px;
+    letter-spacing: 0.01em;
   }
 
   .catalog .shelf {

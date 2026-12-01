@@ -23,7 +23,7 @@ type PresetRow = { id: string; name: string } & Omit<FurnitureSpec, 'options'> &
  * Le schede del catalogo, nell'ordine della barra. Ogni base dice in quale
  * scheda sta (`category`); il tasto 1 apre la prima scheda, il 2 la seconda...
  */
-export const CATEGORIES = ['Dormire', 'Sedute', 'Tavoli', 'Contenitori', 'Decorazioni', 'Struttura'] as const;
+export const CATEGORIES = ['Dormire', 'Sedute', 'Tavoli', 'Contenitori', 'Decorazioni', 'Tecnologia', 'Struttura'] as const;
 
 /** Una voce per base: la configurazione di partenza della barra. */
 const CATALOG_ROWS: PresetRow[] = [
@@ -50,6 +50,13 @@ const CATALOG_ROWS: PresetRow[] = [
   { id: 'applique', name: 'Applique', base: 'applique', style: 'moderno', colors: { fabric: 'pesca', frame: 'cacao' }, options: { paralume: 'cono', braccio: 'dritto', luci: 'una' } },
   { id: 'orologio', name: 'Orologio', base: 'orologio', style: 'moderno', colors: { fabric: 'crema', frame: 'ardesia' }, options: { forma: 'tondo', segni: 'tacche', misura: 'piccolo', pendolo: 'no' } },
   { id: 'mensola', name: 'Mensola', base: 'mensola', style: 'moderno', colors: { fabric: 'rosa', frame: 'nocciola' }, options: { lunghezza: '2', ripiani: 'uno', sostegni: 'staffe', sopra: 'misto' } },
+  // Tecnologia (TV e domotica si agganciano ai muri: vedi walls.ts)
+  { id: 'tv', name: 'TV', base: 'tv', style: 'moderno', colors: { fabric: 'cielo', frame: 'ardesia' }, options: { misura: 'media', cornice: 'sottile', schermo: 'paesaggio', sotto: 'niente' } },
+  { id: 'mobiletv', name: 'Mobile TV', base: 'mobiletv', style: 'moderno', colors: { fabric: 'salvia', frame: 'nocciola' }, options: { larghezza: '2', frontale: 'ante', base: 'gambe', sopra: 'tv' } },
+  { id: 'casse', name: 'Casse', base: 'casse', style: 'moderno', colors: { fabric: 'ardesia', frame: 'nocciola' }, options: { tipo: 'colonna', griglia: 'si', quante: 'una' } },
+  { id: 'radio', name: 'Giradischi', base: 'radio', style: 'classico', colors: { fabric: 'pesca', frame: 'nocciola' }, options: { apparecchio: 'giradischi', mobiletto: 'gambe', dischi: 'fila' } },
+  { id: 'robot', name: 'Robot', base: 'robot', style: 'moderno', colors: { fabric: 'crema', frame: 'ardesia' }, options: { forma: 'tondo', sopra: 'torretta', basetta: 'si' } },
+  { id: 'domotica', name: 'Domotica', base: 'domotica', style: 'moderno', colors: { fabric: 'cielo', frame: 'crema' }, options: { tipo: 'termostato', bordo: 'sottile', luce: 'accesa' } },
   // Struttura (si agganciano alle pareti: vedi walls.ts)
   { id: 'porta', name: 'Porta', base: 'porta', style: 'moderno', colors: { fabric: 'crema', frame: 'nocciola' }, options: { larghezza: '1', anta: 'pannelli', maniglia: 'leva', apertura: 'chiusa' } },
   { id: 'finestra', name: 'Finestra', base: 'finestra', style: 'moderno', colors: { fabric: 'pesca', frame: 'crema' }, options: { larghezza: '2', ante: 'due', davanzale: 'si', tende: 'laterali' } },

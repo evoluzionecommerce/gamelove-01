@@ -7,6 +7,7 @@ import { bookRow, bookStack, seeded, sprig, tableLamp } from '../decor';
 import { MARGIN, type Kit } from '../kit';
 import { front, handle, slab, tableSupport, type SupportKind } from '../parts';
 import type { StyleRules } from '../styles';
+import { tablet } from '../tech';
 import type { BaseDef } from '../types';
 
 const HEIGHT = 0.76;
@@ -59,6 +60,7 @@ export const scrivania: BaseDef = {
         { id: 'lampada', label: 'Lampada' },
         { id: 'libri', label: 'Libri' },
         { id: 'pianta', label: 'Piantina' },
+        { id: 'tablet', label: 'Tablet' },
       ],
     },
   ],
@@ -100,6 +102,7 @@ export const scrivania: BaseDef = {
       const end = bookRow(kit, near - 0.2, near + 0.05, top, backZ, 0.2, 0.3, rand);
       bookStack(kit, end + 0.16, top, backZ + 0.05, 0.26, 0.2, 3, rand);
     } else if (o.sopra === 'pianta') sprig(kit, far, top, backZ, NEUTRALS.pot, 1.1);
+    else if (o.sopra === 'tablet') tablet(kit, near * 0.4, top, z + 0.06, 0.25);
   },
 };
 

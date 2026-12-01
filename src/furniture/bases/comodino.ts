@@ -4,6 +4,7 @@
 import { tonesOf } from '../../palette';
 import { alarmClock, bookStack, seeded, tableLamp } from '../decor';
 import { cabinetBase, cabinetTop, front, handle, slab } from '../parts';
+import { smartSpeaker } from '../tech';
 import type { BaseDef } from '../types';
 
 export const comodino: BaseDef = {
@@ -45,6 +46,7 @@ export const comodino: BaseDef = {
         { id: 'lampada', label: 'Lampada' },
         { id: 'libri', label: 'Libri' },
         { id: 'sveglia', label: 'Sveglia' },
+        { id: 'altoparlante', label: 'Altoparlante smart' },
       ],
     },
   ],
@@ -99,5 +101,6 @@ export const comodino: BaseDef = {
     if (o.sopra === 'lampada') tableLamp(kit, s, -0.06, top, z, fabric);
     else if (o.sopra === 'libri') bookStack(kit, 0, top, z + 0.02, 0.28, 0.22, 3, seeded(11));
     else if (o.sopra === 'sveglia') alarmClock(kit, 0.05, top, z + 0.06, tonesOf('cielo'));
+    else if (o.sopra === 'altoparlante') smartSpeaker(kit, s, 0.06, top, z + 0.02, tonesOf('ardesia'));
   },
 };

@@ -148,14 +148,15 @@ export class Kit {
    * Alone di luce sul muro intorno a un'applique accesa: un cerchio sfumato
    * di raggio `r` centrato in (x, y), appoggiato al muro a `z`. Come la luce
    * della finestra: un solo cerchio trasparente, il fantasma e le icone lo nascondono.
+   * `color` e `opacity` cambiano la luce (es. l'alone colorato di una TV accesa).
    */
-  wallGlow(r: number, x: number, y: number, z: number): void {
+  wallGlow(r: number, x: number, y: number, z: number, color = 0xfff1cf, opacity = 0.7): void {
     const geo = new THREE.PlaneGeometry(r * 2, r * 2);
     const mat = new THREE.MeshBasicMaterial({
       map: getGlowTexture(),
-      color: 0xfff1cf,
+      color,
       transparent: true,
-      opacity: 0.7,
+      opacity,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
@@ -186,15 +187,16 @@ export class Kit {
    * Chiazza di luce sul pavimento davanti a una finestra: un rettangolo largo
    * `w` che parte dal muro (`z0`) e si allunga di `d` verso la stanza,
    * sfumando. Costa pochissimo (un solo rettangolo trasparente, niente luci vere).
+   * `color` e `opacity` cambiano la luce (es. il riflesso colorato di una TV accesa).
    */
-  lightPatch(w: number, d: number, x: number, z0: number): void {
+  lightPatch(w: number, d: number, x: number, z0: number, color = 0xfff4d8, opacity = 0.55): void {
     const geo = new THREE.PlaneGeometry(w, d);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
       map: getLightTexture(),
-      color: 0xfff4d8,
+      color,
       transparent: true,
-      opacity: 0.55,
+      opacity,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geo, mat);

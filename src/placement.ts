@@ -20,8 +20,8 @@
 // trascinare un mobile col mouse lo sposta.
 // Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica.
 import * as THREE from 'three';
-import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, UNDER_TOP, cellToWorld } from './constants';
-import { nextPick } from './layers';
+import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, UNDER_TOP, cellToWorld, worldToCell } from './constants';
+import { layerOf, nextPick } from './layers';
 import { CONTACT_SHADOW, LIGHT_PATCH } from './furniture/kit';
 import { buildFurniture, furnitureBounds } from './furniture/builder';
 import { findPreset, presetForBase } from './furniture/presets';
@@ -433,7 +433,21 @@ export function createPlacement(opts: {
         const id = obj.userData.itemId as number;
         if (meshes.has(id) && !obj.userData.vanishing && !stack.includes(id)) stack.push(id);
       }
-      if (hit.object === floor) break;
+      if (hit.object === floor) {
+        // Gli oggetti piccoli (il robot, una radio) sono difficili da centrare
+        // col dito: toccare la loro cella li prende anche se si manca il
+        // disegno. Vengono prima di un tappeto che sta sotto di loro.
+        const cell = worldToCell(hit.point.x, hit.point.z);
+        const owner = cell ? grid.itemAt(cell) : undefined;
+        if (owner && meshes.has(owner.id) && !isWallItem(owner.spec) && !stack.includes(owner.id)) {
+          const under = stack.findIndex((id) => {
+            const item = grid.getItem(id);
+            return !!item && !!layerOf(item.spec);
+          });
+          stack.splice(under < 0 ? stack.length : under, 0, owner.id);
+        }
+        break;
+      }
     }
     return stack;
   }
@@ -543,6 +557,7 @@ export function createPlacement(opts: {
     });
     ghost.name = 'ghost';
     ghost.visible = false;
+    ghost.userData.wall = isWallItem(spec);
     ghostKey = key;
     if (hadGhost && keep) {
       // Stesso mobile appena ritinto: riparte da dove era, con un saltello.
@@ -560,10 +575,15 @@ export function createPlacement(opts: {
   function tintGhost(valid: boolean): void {
     if (!ghost) return;
     const red = new THREE.Color(COLORS.highlightBusy);
+    // Un oggetto a parete sopra un posto occupato starebbe nascosto dietro
+    // quello che c'è già (sono sullo stesso muro): rosso, si disegna davanti a tutto.
+    const onTop = !valid && ghost.userData.wall === true;
     ghost.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
         o.material.color.setHex(o.userData.baseColor as number);
         if (!valid) o.material.color.lerp(red, 0.65);
+        o.material.depthTest = !onTop;
+        o.renderOrder = onTop ? 10 : 0;
       }
     });
   }
