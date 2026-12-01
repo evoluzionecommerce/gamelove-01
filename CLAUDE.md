@@ -11,6 +11,7 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 ## Comandi
 - `npm run dev` — dev server su http://localhost:5173 (nel pannello browser: config `gamelove-dev`)
 - `npm run build` — controllo tipi + build in `dist/`
+- **Gioco online**: https://projectevoluzione.github.io/gamelove-01/ (repo pubblico `projectevoluzione/gamelove-01`). Ogni push su `main` lo ripubblica da solo in 1-2 minuti (`.github/workflows/pages.yml`). Quindi: push solo di versioni che funzionano.
 - `npm run telefono` — dev server aperto alla rete Wi-Fi di casa sulla porta 5180, per provare dall'iPhone di Alessio: aprire sul telefono l'indirizzo "Network" che stampa (es. `http://192.168.1.50:5180`)
 
 ## Struttura

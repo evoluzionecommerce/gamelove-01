@@ -77,7 +77,7 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 | F1 | Controlli | Mouse / Mouse + tastiera / Touch | Schema a selezione (Fase 5d): cursore libero, clic su un mobile = selezionato con una barra di icone (Ruota, Sposta, Duplica, Modifica, Riponi, Elimina); scorciatoie R, M, Ctrl/Cmd+D, E, Canc, Esc, Ctrl/Cmd+Z. Col dito (Fase 5e): trascina e lascia per posare, due dita per la vista, ogni azione con un pulsante (vedi A4) | DECISA |
 | F2 | Salvataggio | Nessuno / Automatico nel browser / Più slot | Automatico nel browser (una stanza, si salva da sola a ogni modifica) | DECISA |
 | F3 | Condivisione | Nessuna / Screenshot / Link alla stanza | Screenshot della stanza (fase finale) | PROPOSTA |
-| F4 | Pubblicazione | Solo locale / itch.io / Sito proprio | Decidiamo a fine progetto | APERTA |
+| F4 | Pubblicazione | Solo locale / itch.io / Sito proprio | GitHub Pages da repo pubblico: https://projectevoluzione.github.io/gamelove-01/, si aggiorna da solo a ogni push su main | DECISA |
 | F5 | App installabile | Solo pagina web / App installabile dal browser (PWA) / App negli store | Per il futuro, da non fare ora: prima la PWA (icona sulla schermata del telefono, si apre a tutto schermo, funziona anche senza rete); eventualmente dopo l'impacchettamento per App Store e Google Play (con strumenti come Capacitor) | APERTA |
 
 ---
@@ -238,3 +238,4 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - Da guardare in particolare: la fluidità (ombre più leggere: bastano?), i cassetti dal basso, "trascina e lascia" contro "tocca e conferma" (quale usa di istinto?), il pizzico per lo zoom, la barra di icone del mobile selezionato con le dita grosse, le zone sicure (notch e barra di sistema), il consumo di batteria.
   - Da tenere a mente come possibile correzione: disegnare solo quando qualcosa cambia (ora il gioco ridisegna sempre, e sul telefono questo consuma batteria senza motivo).
   - Dopo la 5f si torna sulla roadmap: Fase 6 (rifinitura: suoni, animazioni, menu, schermata iniziale, dove si decide E3 audio), poi Fase 7. Ogni fase nuova rispetta la regola mobile-first (A4).
+- 2026-12-01 — **Regia: gioco online.** Repo `projectevoluzione/gamelove-01` reso pubblico (scelta di Alessio, consapevole che codice, note e email dei commit sono visibili) e pubblicato su GitHub Pages: https://projectevoluzione.github.io/gamelove-01/ (scelta F4 decisa). `vite.config.ts` con percorsi relativi, workflow `.github/workflows/pages.yml`: ogni push su `main` ripubblica in 1-2 minuti. Le stanze salvate restano legate all'indirizzo (locale e online hanno salvataggi separati).
