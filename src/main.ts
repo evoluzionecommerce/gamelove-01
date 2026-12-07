@@ -3,6 +3,7 @@ import './style.css';
 import * as THREE from 'three';
 import { createStage } from './scene';
 import { createView } from './view';
+import { createLook } from './look';
 import { createRoom } from './room';
 import { Grid } from './grid';
 import { createPlacement } from './placement';
@@ -17,6 +18,10 @@ if (!container) throw new Error('Manca il contenitore #app in index.html');
 const { renderer, scene, camera } = createStage(container);
 // Quanto si vede della stanza: entra sempre intera, poi zoom e spostamento coi gesti.
 const view = createView(camera, container);
+
+// Modo "Guarda" (prova): telecamera bassa con la prospettiva. Tornando a costruire
+// la stanza si risistema nello spazio libero (le barre tornano visibili).
+const look = createLook(container, () => requestAnimationFrame(onResize));
 
 // Lo stato della stanza (solo dati: mobili e colori) e la sua grafica.
 const grid = new Grid();
@@ -46,6 +51,7 @@ const onResize = () => {
   renderer.setSize(container.clientWidth, container.clientHeight);
   view.resize();
   view.setInsets(ui.insets());
+  look.resize();
 };
 window.addEventListener('resize', onResize);
 
@@ -63,6 +69,13 @@ const memoryBar = createMemoryBar({
   center: () => view.center(),
   zoomIn: () => view.zoomBy(1.4),
   zoomOut: () => view.zoomBy(1 / 1.4),
+  look: () => {
+    // Si guarda a mani libere: quello che hai in mano torna giù, niente selezione.
+    placement.putBackMoving();
+    placement.cancel();
+    placement.deselect();
+    look.enter();
+  },
 });
 const autosave = createAutosave(() => memoryBar.flashSaved());
 memoryBar.update(false, false);
@@ -147,6 +160,12 @@ const timer = new THREE.Timer();
 renderer.setAnimationLoop((time) => {
   timer.update(time);
   const dt = timer.getDelta();
+  if (look.active) {
+    look.update(dt);
+    placement.update(dt);
+    renderer.render(scene, look.camera);
+    return;
+  }
   followEditing();
   view.update(dt);
   placement.update(dt);

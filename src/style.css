@@ -1589,3 +1589,67 @@ body {
     max-width: 260px;
   }
 }
+
+/* ---------- Modo "Guarda" (prova): telecamera bassa con la prospettiva ---------- */
+
+/* Mentre si guarda, tutta l'interfaccia di costruzione sparisce: restano il disegno e "Costruisci". */
+body.looking > :not(#app):not(.look) {
+  display: none !important;
+}
+
+.look {
+  display: none;
+}
+
+body.looking .look {
+  display: block;
+  position: fixed;
+  inset: 0;
+}
+
+.look-surface {
+  position: absolute;
+  inset: 0;
+  touch-action: none; /* i gesti girano la telecamera, non la pagina */
+}
+
+.look-back {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  left: calc(14px + env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 18px 0 12px;
+  border: none;
+  border-radius: 16px;
+  background: rgba(255, 251, 245, 0.92);
+  box-shadow: 0 6px 20px rgba(120, 90, 60, 0.16);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #6b5a4b;
+  cursor: pointer;
+}
+
+.look-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: calc(100% - 40px);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(80, 64, 52, 0.78);
+  color: #fffaf3;
+  font-size: 14px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+.look-hint.show {
+  opacity: 1;
+}

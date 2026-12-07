@@ -970,6 +970,8 @@ export interface MemoryBarActions {
   center(): void;
   zoomIn(): void;
   zoomOut(): void;
+  /** Passa al modo "Guarda": telecamera bassa, con la prospettiva. */
+  look(): void;
 }
 
 export interface MemoryBar {
@@ -988,6 +990,7 @@ const ICON_REDO = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="
 const ICON_CENTER = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.2l3.6 2v3.8L12 16l-3.6-2v-3.8z" fill="${paletteCss('cielo')}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
 const ICON_ZOOM_IN = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M10.5 7.8v5.4M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const ICON_ZOOM_OUT = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const ICON_LOOK = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="${paletteCss('cielo')}" stroke="currentColor" stroke-width="1.8"/></svg>`;
 const ICON_NEW = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M13 11v6 M10 14h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1 0)"/></svg>`;
 
 export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
@@ -1018,6 +1021,10 @@ export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
   makeButton(ICON_ZOOM_OUT, 'Rimpicciolisci', 'Rimpicciolisci (rotella)', actions.zoomOut).classList.add('mem-icon', 'wide-only');
   makeButton(ICON_ZOOM_IN, 'Ingrandisci', 'Ingrandisci (rotella)', actions.zoomIn).classList.add('mem-icon', 'wide-only');
   makeButton(ICON_CENTER, 'Centra', 'Centra la stanza: la rivedi tutta', actions.center).classList.add('mem-icon');
+  const sep3 = document.createElement('span');
+  sep3.className = 'mem-sep';
+  bar.appendChild(sep3);
+  makeButton(ICON_LOOK, 'Guarda', 'Guarda la stanza da vicino, con la prospettiva', actions.look).classList.add('mem-look');
 
   const saved = document.createElement('div');
   saved.className = 'saved';
