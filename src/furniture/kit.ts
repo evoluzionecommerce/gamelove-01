@@ -5,6 +5,13 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { UNDER_TOP } from '../constants';
 
+/**
+ * Interruttore dei veli d'ombra sotto i mobili. Spenti per ora (scelta di
+ * Alessio, 2026-12-08): alle ombre si dedica un capitolo a parte più avanti.
+ * Rimettendo `true` tornano tutti com'erano.
+ */
+export const CONTACT_SHADOWS = false;
+
 /** Nome del "velo d'ombra" sotto ogni mobile (il fantasma lo nasconde). */
 export const CONTACT_SHADOW = 'contact-shadow';
 /** Nome della chiazza di luce di una finestra sul pavimento (il fantasma la nasconde). */
@@ -226,11 +233,12 @@ export class Kit {
 
   /** Velo d'ombra sul pavimento: un rettangolo w x d (o un ovale, `round`) centrato in (x, z). */
   shadow(w: number, d: number, x = 0, z = 0, round = false): void {
+    this.shadows++;
+    if (!CONTACT_SHADOWS) return;
     const mesh = contactShadow(w, d, round);
     mesh.position.x = x;
     mesh.position.z = z;
     this.parts.push(mesh);
-    this.shadows++;
   }
 }
 
