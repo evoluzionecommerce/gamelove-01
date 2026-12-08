@@ -13,12 +13,15 @@ import { History } from './history';
 import { createAutosave, loadRoom } from './storage';
 import { createRedrawGate } from './redraw';
 import { createPerfMeter, PERF_ON } from './perf';
+import { createQuality } from './quality';
 
 const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) throw new Error('Manca il contenitore #app in index.html');
 
 const { renderer, scene, camera } = createStage(container);
 const redraw = createRedrawGate(renderer, scene);
+// Tetto di fps e nitidezza che si adatta (quality.ts, limiti in budget.ts).
+const quality = createQuality(renderer, () => redraw.invalidate());
 // Quanto si vede della stanza: entra sempre intera, poi zoom e spostamento coi gesti.
 const view = createView(camera, container);
 
@@ -50,8 +53,12 @@ const ui = createUI(placement, renderer.domElement);
 
 // Lo spazio libero per la stanza: lo schermo meno le barre dell'interfaccia.
 ui.onLayout(() => view.setInsets(ui.insets()));
+let lastWidth = container.clientWidth;
 const onResize = () => {
   redraw.invalidate(); // cambiare misura svuota il disegno: va rifatto
+  // Cambia la larghezza (es. il telefono si gira): si riprova con la nitidezza piena.
+  if (container.clientWidth !== lastWidth) quality.reset();
+  lastWidth = container.clientWidth;
   renderer.setSize(container.clientWidth, container.clientHeight);
   view.resize();
   view.setInsets(ui.insets());
@@ -163,15 +170,20 @@ function followEditing(): void {
 // scena solo se qualcosa è cambiato (redraw.ts): da fermo il telefono riposa.
 const timer = new THREE.Timer();
 const perf = PERF_ON ? createPerfMeter(renderer, scene) : null;
+let mayDraw = true;
 function draw(cam: THREE.Camera): void {
-  if (!redraw.check(cam)) return;
+  // Prima il tetto di fps: se si salta il giro, la scena non viene confrontata
+  // e il cambiamento si disegna al giro dopo.
+  if (!mayDraw || !redraw.check(cam)) return;
   const shadow = renderer.shadowMap.needsUpdate;
   const start = performance.now();
   renderer.render(scene, cam);
+  quality.drawn(start);
   perf?.drawn(performance.now() - start, shadow);
 }
 renderer.setAnimationLoop((time) => {
   timer.update(time);
+  mayDraw = quality.tick(performance.now());
   const dt = timer.getDelta();
   if (look.active) {
     look.update(dt);

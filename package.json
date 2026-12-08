@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && node scripts/budget.mjs && vite build",
+    "budget": "node scripts/budget.mjs",
     "preview": "vite preview",
     "telefono": "vite --host --port 5180 --strictPort"
   },

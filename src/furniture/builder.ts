@@ -2,6 +2,7 @@
 // Non sa nulla di letti o divani: chiede alla base di costruirsi passandole
 // la cassetta degli attrezzi, le regole dello stile e le tonalità dei colori.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tonesOf } from '../palette';
 import { Kit } from './kit';
 import { baseOf, footprintOf } from './spec';
@@ -28,7 +29,66 @@ export function buildFurniture(spec: FurnitureSpec): THREE.Group {
   if (kit.shadows === 0 && !base.wall && !base.layer) kit.shadow(width, depth);
   const group = new THREE.Group();
   group.add(...kit.parts);
+  mergeParts(group);
   return group;
+}
+
+/**
+ * Leggerezza (vedi CLAUDE.md): i pezzi "normali" dello stesso colore diventano
+ * un pezzo solo. A schermo non cambia niente, ma la scheda video riceve un
+ * comando per colore invece di uno per pezzo (un divano passa da ~20 a ~6).
+ * Restano a sé i pezzi speciali: veli d'ombra, luci finte, vetri, pezzi che
+ * brillano con un materiale tutto loro (finiscono comunque insieme se lo condividono).
+ */
+function mergeParts(root: THREE.Group): void {
+  root.updateMatrixWorld(true);
+  const byMaterial = new Map<THREE.Material, THREE.Mesh[]>();
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+    const plain =
+      o.castShadow &&
+      o.receiveShadow &&
+      o.name === '' &&
+      o.renderOrder === 0 &&
+      o.raycast === THREE.Mesh.prototype.raycast &&
+      Object.keys(o.userData).length === 0 &&
+      !o.material.transparent;
+    if (!plain) return;
+    const list = byMaterial.get(o.material) ?? [];
+    list.push(o);
+    byMaterial.set(o.material, list);
+  });
+  for (const [material, meshes] of byMaterial) {
+    if (meshes.length < 2) continue;
+    const indexed = meshes.every((m) => m.geometry.index !== null);
+    const geos = meshes.map((m) => {
+      let g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      if (!indexed && g.index) g = g.toNonIndexed();
+      for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      return g;
+    });
+    const merged = mergeGeometries(geos);
+    for (const g of geos) g.dispose();
+    if (!merged) continue; // pezzi incompatibili: restano separati
+    for (const m of meshes) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+  // I gruppi rimasti vuoti (ante, schienali raccolti) non servono più.
+  for (;;) {
+    const empty: THREE.Object3D[] = [];
+    root.traverse((o) => {
+      if (o !== root && !(o instanceof THREE.Mesh) && o.children.length === 0) empty.push(o);
+    });
+    if (empty.length === 0) break;
+    for (const o of empty) o.removeFromParent();
+  }
 }
 
 /**

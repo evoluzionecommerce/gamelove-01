@@ -2,6 +2,7 @@
 // stanza (misura della finestra, zoom, spostamento) lo decide `view.ts`.
 import * as THREE from 'three';
 import { COLORS, ROOM_UNITS } from './constants';
+import { BUDGET } from './budget';
 
 /**
  * Schermo piccolo o col dito (telefoni, tablet): ombre un po' più leggere,
@@ -18,7 +19,7 @@ export interface Stage {
 
 export function createStage(container: HTMLElement): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, BUDGET.maxPixelRatio));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   container.appendChild(renderer.domElement);

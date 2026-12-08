@@ -335,3 +335,7 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - `src/redraw.ts`: si ridisegna solo se nella scena è cambiato qualcosa (pezzi, colori, telecamera, misura); l'ombra si ricalcola solo se si muove o cambia un pezzo che fa ombra. Nessun altro file deve avvisare: se ne accorge da solo. Da fermo: 0 comandi (prima ~5.700 al secondo).
   - `src/perf.ts`: contatore nascosto, si accende con `?prova` nel link (fps mentre si tocca, comandi, pezzi, triangoli, ombre al secondo).
   - Prossimo passo possibile: unire i pezzi di un mobile fermo in un blocco per colore (circa 3 volte meno comandi). Decisione B2: una sola stanza.
+- 2026-12-08 — **Regole di leggerezza (DNA).** Nuova regola fissa in CLAUDE.md ("Leggerezza") con i numeri in `src/budget.ts`:
+  - tetto di 60 fps e nitidezza che cala da sola se il disegno scende sotto 45 fps (`src/quality.ts`; torna piena girando il telefono);
+  - i pezzi normali dello stesso colore di un mobile diventano un pezzo solo (`mergeParts` in `builder.ts`): stanza di prova da 40 mobili da 1.519 a 529 comandi di disegno, a schermo identico;
+  - budget controllato da `npm run budget` (anche dentro `npm run build`, quindi anche prima di pubblicare): 30 pezzi e 20.000 triangoli per mobile, stanza di prova sotto 1.000 comandi e 300.000 triangoli. Oggi il mobile più pesante è la libreria classica con i libri (18.800 triangoli).
