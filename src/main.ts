@@ -5,7 +5,7 @@ import { createStage } from './scene';
 import { createView } from './view';
 import { createLook } from './look';
 import { createRoom } from './room';
-import { Grid } from './grid';
+import { Grid, SURFACES, type RoomColors } from './grid';
 import { createPlacement } from './placement';
 import { confirmDialog, createMemoryBar, createUI } from './ui';
 import { emptyRoomDoc, isPristine } from './roomDoc';
@@ -14,16 +14,18 @@ import { createAutosave, loadRoom } from './storage';
 import { createRedrawGate } from './redraw';
 import { createPerfMeter, PERF_ON } from './perf';
 import { createQuality } from './quality';
+import { backWalls, onViewQuarter } from './orbit';
+import { WALL_SIDES, doorOpenings } from './walls';
 
 const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) throw new Error('Manca il contenitore #app in index.html');
 
-const { renderer, scene, camera } = createStage(container);
+const { renderer, scene, camera, lights } = createStage(container);
 const redraw = createRedrawGate(renderer, scene);
 // Tetto di fps e nitidezza che si adatta (quality.ts, limiti in budget.ts).
 const quality = createQuality(renderer, () => redraw.invalidate());
 // Quanto si vede della stanza: entra sempre intera, poi zoom e spostamento coi gesti.
-const view = createView(camera, container);
+const view = createView(camera, container, lights);
 
 // Modo "Guarda" (prova): telecamera bassa con la prospettiva. Tornando a costruire
 // la stanza si risistema nello spazio libero (le barre tornano visibili).
@@ -31,11 +33,7 @@ const look = createLook(container, () => requestAnimationFrame(onResize));
 
 // Lo stato della stanza (solo dati: mobili e colori) e la sua grafica.
 const grid = new Grid();
-const room = createRoom({
-  floor: grid.surfaceColor('floor'),
-  wallLeft: grid.surfaceColor('wallLeft'),
-  wallRight: grid.surfaceColor('wallRight'),
-});
+const room = createRoom(Object.fromEntries(SURFACES.map((s) => [s, grid.surfaceColor(s)])) as RoomColors);
 scene.add(room.group);
 
 // L'interazione col mouse che legge e modifica lo stato.
@@ -73,6 +71,20 @@ const saved = loadRoom();
 if (saved) placement.applyDoc(saved);
 
 const history = new History(grid.toDoc());
+
+// ---------- Quattro muri: i due davanti sono bassi, con un varco dove c'è una porta ----------
+/** Il verso del giro che fa girare la stanza a sinistra o a destra sullo schermo. */
+const TURN_LEFT = -1;
+const TURN_RIGHT = 1;
+function updateWalls(): void {
+  const back = backWalls();
+  room.setCutaway(
+    WALL_SIDES.filter((side) => !back.includes(side)),
+    doorOpenings(grid.allItems()),
+  );
+}
+updateWalls();
+onViewQuarter(updateWalls);
 const memoryBar = createMemoryBar({
   undo,
   redo,
@@ -80,6 +92,8 @@ const memoryBar = createMemoryBar({
   center: () => view.center(),
   zoomIn: () => view.zoomBy(1.4),
   zoomOut: () => view.zoomBy(1 / 1.4),
+  turnLeft: () => view.turn(TURN_LEFT),
+  turnRight: () => view.turn(TURN_RIGHT),
   look: () => {
     // Si guarda a mani libere: quello che hai in mano torna giù, niente selezione.
     placement.putBackMoving();
@@ -94,6 +108,7 @@ onResize(); // ora che tutte le barre ci sono, la stanza si sistema nello spazio
 
 /** Dopo ogni cambiamento: un passo nella cronologia e un salvataggio (con calma). */
 function remember(): void {
+  updateWalls();
   const doc = grid.toDoc();
   if (!history.record(doc)) return;
   autosave.schedule(doc);
@@ -106,6 +121,7 @@ function undo(): void {
   const doc = history.undo();
   if (!doc) return;
   placement.applyDoc(doc);
+  updateWalls();
   autosave.schedule(doc);
   memoryBar.update(history.canUndo, history.canRedo);
 }
@@ -114,6 +130,7 @@ function redo(): void {
   const doc = history.redo();
   if (!doc) return;
   placement.applyDoc(doc);
+  updateWalls();
   autosave.schedule(doc);
   memoryBar.update(history.canUndo, history.canRedo);
 }
@@ -132,6 +149,16 @@ async function newRoom(): Promise<void> {
 }
 
 placement.onRoomChange(remember);
+
+// Q e W girano la stanza (come i pulsanti nella barra della vista).
+window.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || look.active) return;
+  const t = event.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  const key = event.key.toLowerCase();
+  if (key === 'q') view.turn(TURN_LEFT);
+  else if (key === 'w') view.turn(TURN_RIGHT);
+});
 
 // Ctrl+Z annulla, Ctrl+Shift+Z (o Ctrl+Y) ripete. Su Mac anche con Cmd.
 window.addEventListener('keydown', (event) => {

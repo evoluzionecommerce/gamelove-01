@@ -1,34 +1,51 @@
 // Le regole delle pareti, tutte qui: porte, finestre e decorazioni appese
 // (quadro, specchio, applique, orologio, mensola: le basi con `wall` in
-// furniture/types.ts) si agganciano a una delle due pareti visibili e
-// scorrono lungo di essa. Qui si decide:
-// - quale parete corrisponde a quale rotazione del modello (l'orientamento lo
-//   decide la parete, non la rotazione libera);
+// furniture/types.ts) si agganciano a uno dei quattro muri e scorrono lungo
+// di esso. Si appendono solo ai due muri in fondo alla vista (orbit.ts): per
+// arredare un muro vicino si gira la vista. Qui si decide:
+// - quale muro corrisponde a quale rotazione del modello (l'orientamento lo
+//   decide il muro, non la rotazione libera);
 // - quali celle occupa un elemento a parete: le sue "celle di muro", una per
 //   ogni fascia di altezza che copre (bassa, media, alta: due elementi sullo
 //   stesso pezzo di muro si scontrano solo se hanno una fascia in comune, così
 //   un termosifone sta sotto una finestra e uno split sopra un quadro) e, per
 //   la porta (e lo specchio da terra), anche le celle del pavimento davanti
 //   (lì non si posano mobili);
-// - verso quale parete e in che punto porta il dito o il mouse.
+// - verso quale muro e in che punto porta il dito o il mouse.
 // Niente disegno qui: i modelli stanno in furniture/bases/ (porta.ts, finestra.ts, quadro.ts...).
 import * as THREE from 'three';
 import { CELL_SIZE, GRID_SIZE, ROOM_HALF, WALL_HEIGHT } from './constants';
 import { findBase } from './furniture/bases';
-import { cellFootprint } from './furniture/spec';
+import { cellFootprint, rotateFootprint } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
 import type { Cell, Rotation } from './grid';
-
-/** Le due pareti visibili: sinistra (lungo z, dietro la colonna x = 0) e destra (lungo x, dietro la riga z = 0). */
-export type WallSide = 'left' | 'right';
+import { backWalls } from './orbit';
 
 /**
- * La rotazione del modello su ogni parete: il "dietro" del modello (verso -z
- * quando non è ruotato) va contro il muro. Sulla destra non si ruota; sulla
- * sinistra sono tre quarti di giro, cioè 6 ottavi (il davanti guarda verso +x).
- * Le cose a parete non vanno mai in diagonale.
+ * I quattro muri, con i nomi della vista di partenza: "left" (lungo z, dietro
+ * la colonna x = 0) e "right" (lungo x, dietro la riga z = 0) sono i due in
+ * fondo; "frontLeft" (di fronte a right, dietro l'ultima riga) e "frontRight"
+ * (di fronte a left, dietro l'ultima colonna) sono i due davanti.
  */
-const ROTATION_OF: Record<WallSide, Rotation> = { right: 0, left: 6 };
+export type WallSide = 'left' | 'right' | 'frontLeft' | 'frontRight';
+export const WALL_SIDES: readonly WallSide[] = ['right', 'left', 'frontLeft', 'frontRight'];
+
+/**
+ * La rotazione del modello su ogni muro: il "dietro" del modello (verso -z
+ * quando non è ruotato) va contro il muro. Le cose a parete non vanno mai in
+ * diagonale.
+ */
+const ROTATION_OF: Record<WallSide, Rotation> = { right: 0, frontRight: 2, frontLeft: 4, left: 6 };
+
+/** Il muro corre lungo x (right, frontLeft) o lungo z (left, frontRight). */
+export function wallAlongX(side: WallSide): boolean {
+  return side === 'right' || side === 'frontLeft';
+}
+
+/** Vero per i muri dalla parte "alta" delle coordinate (ultima riga o colonna). */
+function farSide(side: WallSide): boolean {
+  return side === 'frontLeft' || side === 'frontRight';
+}
 
 /**
  * Le fasce di altezza del muro (alto 3): bassa fino a circa 0,9 (termosifone,
@@ -39,7 +56,7 @@ const ROTATION_OF: Record<WallSide, Rotation> = { right: 0, left: 6 };
 export type WallBand = 'bassa' | 'media' | 'alta';
 export const WALL_BANDS: readonly WallBand[] = ['bassa', 'media', 'alta'];
 
-/** Un posto su una parete: quale parete e la prima cella occupata lungo il muro. */
+/** Un posto su un muro: quale muro e la prima cella occupata lungo il muro. */
 export interface WallSpot {
   side: WallSide;
   offset: number;
@@ -52,9 +69,7 @@ export function isWallItem(spec: FurnitureSpec): boolean {
 
 /** La parete che corrisponde a una rotazione (null = rotazione non valida a parete). */
 export function wallSideOf(rotation: Rotation): WallSide | null {
-  if (rotation === ROTATION_OF.right) return 'right';
-  if (rotation === ROTATION_OF.left) return 'left';
-  return null;
+  return WALL_SIDES.find((side) => ROTATION_OF[side] === rotation) ?? null;
 }
 
 /** Quante celle di muro occupa (la larghezza scelta). */
@@ -62,18 +77,23 @@ function lengthOf(spec: FurnitureSpec): number {
   return cellFootprint(spec).width;
 }
 
-/** Da posto sulla parete a "cella d'origine + rotazione", come per ogni mobile. */
-export function spotToPlacement(spot: WallSpot): { origin: Cell; rotation: Rotation } {
-  return spot.side === 'right'
-    ? { origin: { x: spot.offset, z: 0 }, rotation: ROTATION_OF.right }
-    : { origin: { x: 0, z: spot.offset }, rotation: ROTATION_OF.left };
+/**
+ * Da posto sul muro a "cella d'origine + rotazione", come per ogni mobile.
+ * Sui muri davanti il rettangolo dell'impronta finisce all'ultima riga (o colonna).
+ */
+export function spotToPlacement(spec: FurnitureSpec, spot: WallSpot): { origin: Cell; rotation: Rotation } {
+  const rotation = ROTATION_OF[spot.side];
+  const fp = rotateFootprint(cellFootprint(spec), rotation);
+  const across = farSide(spot.side) ? GRID_SIZE - (wallAlongX(spot.side) ? fp.depth : fp.width) : 0;
+  const origin = wallAlongX(spot.side) ? { x: spot.offset, z: across } : { x: across, z: spot.offset };
+  return { origin, rotation };
 }
 
-/** L'inverso: dove sta sulla parete un elemento posato (null se non è su una parete). */
+/** L'inverso: dove sta sul muro un elemento posato (null se non è su un muro). */
 export function placementToSpot(origin: Cell, rotation: Rotation): WallSpot | null {
   const side = wallSideOf(rotation);
   if (!side) return null;
-  return { side, offset: side === 'right' ? origin.x : origin.z };
+  return { side, offset: wallAlongX(side) ? origin.x : origin.z };
 }
 
 /** Il posto più vicino a `offset` dove l'elemento entra tutto nella parete. */
@@ -82,14 +102,20 @@ export function clampSpot(spec: FurnitureSpec, side: WallSide, offset: number): 
   return { side, offset: Math.min(Math.max(Math.round(offset), 0), Math.max(max, 0)) };
 }
 
-/** Lo stesso punto sull'altra parete (il pulsante "Ruota" di porte e finestre cambia parete). */
+/**
+ * Lo stesso punto sull'altro muro in fondo (il pulsante "Ruota" di porte e
+ * finestre cambia muro). Se il muro di adesso non è in fondo (la vista è
+ * girata), il primo muro in fondo.
+ */
 export function otherWall(spec: FurnitureSpec, spot: WallSpot): WallSpot {
-  return clampSpot(spec, spot.side === 'right' ? 'left' : 'right', spot.offset);
+  const back = backWalls();
+  const i = back.indexOf(spot.side);
+  return clampSpot(spec, back[i < 0 ? 0 : (i + 1) % back.length], spot.offset);
 }
 
 /**
- * I posti sull'altra parete, dal più vicino allo stesso punto al più lontano:
- * se lì c'è già qualcosa, si prova accanto.
+ * I posti sull'altro muro in fondo, dal più vicino allo stesso punto al più
+ * lontano: se lì c'è già qualcosa, si prova accanto.
  */
 export function otherWallSpots(spec: FurnitureSpec, spot: WallSpot): WallSpot[] {
   const target = otherWall(spec, spot);
@@ -98,10 +124,10 @@ export function otherWallSpots(spec: FurnitureSpec, spot: WallSpot): WallSpot[] 
     .sort((a, b) => Math.abs(a.offset - target.offset) - Math.abs(b.offset - target.offset));
 }
 
-/** Tutti i posti possibili, su tutte e due le pareti (per cercare un posto libero). */
+/** Tutti i posti possibili sui due muri in fondo (per cercare un posto libero). */
 export function allSpots(spec: FurnitureSpec): WallSpot[] {
   const spots: WallSpot[] = [];
-  for (const side of ['right', 'left'] as const) {
+  for (const side of backWalls()) {
     for (let offset = 0; offset <= GRID_SIZE - lengthOf(spec); offset++) spots.push({ side, offset });
   }
   return spots;
@@ -122,38 +148,59 @@ export function wallCells(spec: FurnitureSpec, rotation: Rotation, floorCells: C
   const bands = rules.bands === undefined ? WALL_BANDS : typeof rules.bands === 'function' ? rules.bands(spec.options) : rules.bands;
   // Il muro tocca solo la prima fila di celle (quella contro la parete): l'impronta
   // è profonda un modulo (8 celle), ma sul muro conta solo la sua lunghezza.
-  const across = (c: Cell) => (side === 'right' ? c.z : c.x);
-  const onWall = floorCells.filter((c) => across(c) === 0);
+  const onWall = floorCells.filter((c) => isAgainstWall(c, side));
   const wall = onWall.flatMap((c) => bands.map((band) => ({ x: c.x, z: c.z, wall: side, band })));
   if (wall.length === 0) return []; // non è contro il muro: non si posa
   const blocks = typeof rules.blocksFloor === 'function' ? rules.blocksFloor(spec.options) : rules.blocksFloor;
   return blocks ? [...wall, ...floorCells] : wall;
 }
 
-/** Vero se è una cella di muro che esiste (una delle prime celle lungo la sua parete). */
+/** Vero se la cella del pavimento è nella fila contro il muro. */
+function isAgainstWall(c: Cell, side: WallSide, size: number = GRID_SIZE): boolean {
+  const across = wallAlongX(side) ? c.z : c.x;
+  return across === (farSide(side) ? size - 1 : 0);
+}
+
+/** Vero se è una cella di muro che esiste (una delle celle lungo il suo muro). */
 export function isWallCellInside(cell: Cell, size: number): boolean {
-  const along = cell.wall === 'right' ? cell.x : cell.z;
-  const across = cell.wall === 'right' ? cell.z : cell.x;
-  return across === 0 && along >= 0 && along < size;
+  if (!cell.wall) return false;
+  const along = wallAlongX(cell.wall) ? cell.x : cell.z;
+  return isAgainstWall(cell, cell.wall, size) && along >= 0 && along < size;
 }
 
 /**
- * La parete e il punto lungo di essa (in celle, con i decimali) indicati da un
- * raggio dello schermo (dito o mouse):
- * - se il raggio tocca una parete (sopra il pavimento), quella;
- * - altrimenti, dal punto del pavimento, la parete più vicina.
+ * Le aperture delle porte su ogni muro, in unità del mondo lungo il muro (da
+ * -ROOM_HALF a +ROOM_HALF): sui muri bassi davanti la porta si vede come un
+ * varco nel muretto.
+ */
+export function doorOpenings(items: { spec: FurnitureSpec; origin: Cell; rotation: Rotation }[]): Partial<Record<WallSide, [number, number][]>> {
+  const out: Partial<Record<WallSide, [number, number][]>> = {};
+  for (const it of items) {
+    if (it.spec.base !== 'porta') continue;
+    const spot = placementToSpot(it.origin, it.rotation);
+    if (!spot) continue;
+    const from = spot.offset * CELL_SIZE - ROOM_HALF;
+    (out[spot.side] ??= []).push([from, from + lengthOf(it.spec) * CELL_SIZE]);
+  }
+  return out;
+}
+
+/**
+ * Il muro in fondo e il punto lungo di esso (in celle, con i decimali)
+ * indicati da un raggio dello schermo (dito o mouse):
+ * - se il raggio tocca uno dei due muri in fondo (sopra il pavimento), quello;
+ * - altrimenti, dal punto del pavimento, il muro in fondo più vicino.
  */
 export function wallPointOnRay(ray: THREE.Ray): { side: WallSide; along: number } {
   const toCells = (v: number) => (v + ROOM_HALF) / CELL_SIZE;
+  const back = backWalls();
   let best: { side: WallSide; along: number; t: number } | null = null;
-  const planes: [WallSide, 'x' | 'z'][] = [
-    ['right', 'z'],
-    ['left', 'x'],
-  ];
-  for (const [side, axis] of planes) {
+  for (const side of back) {
+    const axis = wallAlongX(side) ? 'z' : 'x';
+    const plane = farSide(side) ? ROOM_HALF : -ROOM_HALF;
     const dir = ray.direction[axis];
     if (Math.abs(dir) < 1e-6) continue;
-    const t = (-ROOM_HALF - ray.origin[axis]) / dir;
+    const t = (plane - ray.origin[axis]) / dir;
     if (t < 0) continue;
     const hit = ray.at(t, new THREE.Vector3());
     const along = toCells(axis === 'z' ? hit.x : hit.z);
@@ -163,8 +210,14 @@ export function wallPointOnRay(ray: THREE.Ray): { side: WallSide; along: number 
   if (best) return { side: best.side, along: best.along };
 
   const ground = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-  if (!ground) return { side: 'right', along: GRID_SIZE / 2 };
+  if (!ground) return { side: back[0], along: GRID_SIZE / 2 };
   const x = toCells(ground.x);
   const z = toCells(ground.z);
-  return z <= x ? { side: 'right', along: x } : { side: 'left', along: z };
+  // Distanza (in celle) dal punto a ciascun muro in fondo: vince il più vicino.
+  const distance = (side: WallSide) => {
+    const across = wallAlongX(side) ? z : x;
+    return farSide(side) ? GRID_SIZE - across : across;
+  };
+  const side = distance(back[0]) <= distance(back[1]) ? back[0] : back[1];
+  return { side, along: wallAlongX(side) ? x : z };
 }

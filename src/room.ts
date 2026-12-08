@@ -1,4 +1,6 @@
-// La stanza: pavimento con griglia e due pareti sui lati posteriori.
+// La stanza: pavimento con griglia e quattro muri. I due in fondo alla vista
+// (orbit.ts) sono alti; i due davanti sono bassi come un muretto, così non
+// coprono la stanza, e dove c'è una porta il muretto ha un varco.
 // I colori arrivano dalla tavolozza unica (palette.ts) e si possono cambiare.
 import * as THREE from 'three';
 import {
@@ -11,35 +13,104 @@ import {
   WALL_THICKNESS,
 } from './constants';
 import type { RoomColors, Surface } from './grid';
+import type { WallSide } from './walls';
 import { darker, lighter, paletteHex, type PaletteId } from './palette';
 
 export interface Room {
   group: THREE.Group;
   /** Superficie del pavimento: il mouse la "punta" col raycast. */
   floor: THREE.Mesh;
-  /** Pavimento e pareti, ognuno con `userData.surface` = quale superficie è. */
+  /**
+   * Pavimento e muri che si vedono adesso, ognuno con `userData.surface` = quale
+   * superficie è. È sempre lo stesso elenco: cambia dentro quando i muri cambiano.
+   */
   surfaces: THREE.Mesh[];
   /** Ridipinge una superficie con un colore della tavolozza. */
   setColor(surface: Surface, color: PaletteId): void;
   /** Leggero bagliore quando il pennello ci passa sopra (0 = spento). */
   setGlow(surface: Surface, glow: number): void;
+  /**
+   * Quali muri sono bassi (quelli davanti alla vista) e dove le porte aprono
+   * un varco (in unità del mondo lungo il muro). Ricostruisce solo se cambia qualcosa.
+   */
+  setCutaway(low: readonly WallSide[], openings: Partial<Record<WallSide, [number, number][]>>): void;
 }
 
 /** Quanta "luce propria" hanno le pareti (0 = nessuna). */
 const WALL_SELF_LIGHT = 0.16;
+/** Altezza dei muri davanti, bassi (un po' più del battiscopa: circa 19 cm). */
+const LOW_WALL = 0.24;
+const BOARD_H = 0.16;
+const BOARD_T = 0.05;
+const CAP_H = 0.07;
+const CAP_T = WALL_THICKNESS + 0.08;
 
 function flatMaterial(color: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, flatShading: true });
+}
+
+/**
+ * Com'è fatto ogni muro: lungo quale asse corre, da che parte della stanza sta
+ * e se "possiede" gli angoli (right e frontLeft sono più lunghi dello spessore
+ * a tutte e due le estremità e chiudono gli angoli; left e frontRight stanno in mezzo).
+ */
+const WALLS: { side: WallSide; surface: Exclude<Surface, 'floor'>; alongX: boolean; sign: -1 | 1; corners: boolean }[] = [
+  { side: 'right', surface: 'wallRight', alongX: true, sign: -1, corners: true },
+  { side: 'frontLeft', surface: 'wallFrontLeft', alongX: true, sign: 1, corners: true },
+  { side: 'left', surface: 'wallLeft', alongX: false, sign: -1, corners: false },
+  { side: 'frontRight', surface: 'wallFrontRight', alongX: false, sign: 1, corners: false },
+];
+
+interface WallParts {
+  group: THREE.Group;
+  wall: THREE.MeshStandardMaterial;
+  baseboard: THREE.MeshStandardMaterial;
+  cap: THREE.MeshStandardMaterial;
+  tint: THREE.Color;
 }
 
 export function createRoom(colors: RoomColors): Room {
   const group = new THREE.Group();
   const floorParts = createFloor();
   const gridLines = createGridLines();
-  const walls = createWalls();
-  group.add(floorParts.mesh, gridLines, walls.left, walls.right);
-  const trims = { wallLeft: createTrims('wallLeft'), wallRight: createTrims('wallRight') };
-  group.add(trims.wallLeft.group, trims.wallRight.group);
+  group.add(floorParts.mesh, gridLines);
+
+  const walls = {} as Record<WallSide, WallParts>;
+  for (const def of WALLS) {
+    const parts: WallParts = {
+      group: new THREE.Group(),
+      wall: flatMaterial(0xffffff),
+      baseboard: flatMaterial(0xffffff),
+      cap: flatMaterial(0xffffff),
+      tint: new THREE.Color(0),
+    };
+    parts.group.name = `wall-${def.side}`;
+    walls[def.side] = parts;
+    group.add(parts.group);
+  }
+  const bySurface = (surface: Surface) => walls[WALLS.find((w) => w.surface === surface)!.side];
+
+  const surfaces: THREE.Mesh[] = [floorParts.mesh];
+  let cutawayKey = '';
+
+  const setCutaway = (low: readonly WallSide[], openings: Partial<Record<WallSide, [number, number][]>>) => {
+    const key = JSON.stringify([[...low].sort(), WALLS.map((w) => (low.includes(w.side) ? openings[w.side] ?? [] : []))]);
+    if (key === cutawayKey) return;
+    cutawayKey = key;
+    surfaces.length = 0;
+    surfaces.push(floorParts.mesh);
+    for (const def of WALLS) {
+      const parts = walls[def.side];
+      for (const child of [...parts.group.children]) {
+        (child as THREE.Mesh).geometry.dispose();
+        parts.group.remove(child);
+      }
+      const isLow = low.includes(def.side);
+      const lowNeighbours = WALLS.filter((w) => w.alongX !== def.alongX && low.includes(w.side)).map((w) => w.sign);
+      buildWall(def, parts, isLow, isLow ? openings[def.side] ?? [] : [], lowNeighbours);
+      for (const child of parts.group.children) surfaces.push(child as THREE.Mesh);
+    }
+  };
 
   const setColor = (surface: Surface, color: PaletteId) => {
     const hex = paletteHex(color);
@@ -52,27 +123,26 @@ export function createRoom(colors: RoomColors): Room {
       // Le pareti stanno in ombra: col colore pieno sembrerebbero grigie,
       // quindi si mostrano un po' schiarite e con un filo di "luce propria"
       // dello stesso colore (resta sempre il colore della tavolozza).
-      const wall = surface === 'wallLeft' ? walls.left : walls.right;
+      const parts = bySurface(surface);
       const shown = lighter(hex, 0.32);
-      (wall.material as THREE.MeshStandardMaterial).color.setHex(shown);
-      wallTint[surface].setHex(shown).multiplyScalar(WALL_SELF_LIGHT);
+      parts.wall.color.setHex(shown);
+      parts.tint.setHex(shown).multiplyScalar(WALL_SELF_LIGHT);
       applyEmissive(surface);
       // Battiscopa e bordo in alto: lo stesso colore, molto schiarito (come una cornice bianca "tinta").
-      trims[surface].baseboard.color.setHex(lighter(hex, 0.6));
-      trims[surface].cap.color.setHex(lighter(hex, 0.5));
+      parts.baseboard.color.setHex(lighter(hex, 0.6));
+      parts.cap.color.setHex(lighter(hex, 0.5));
     }
   };
 
   /** "Luce propria" di base delle pareti e bagliore del pennello, sommati. */
-  const wallTint = { wallLeft: new THREE.Color(0), wallRight: new THREE.Color(0) };
-  const glows: Record<Surface, number> = { floor: 0, wallLeft: 0, wallRight: 0 };
+  const glows: Record<Surface, number> = { floor: 0, wallLeft: 0, wallRight: 0, wallFrontLeft: 0, wallFrontRight: 0 };
   const applyEmissive = (surface: Surface) => {
     if (surface === 'floor') {
       floorParts.top.emissive.setHex(glows.floor);
       return;
     }
-    const mat = (surface === 'wallLeft' ? walls.left : walls.right).material as THREE.MeshStandardMaterial;
-    mat.emissive.copy(wallTint[surface]).add(new THREE.Color(glows[surface]));
+    const parts = bySurface(surface);
+    parts.wall.emissive.copy(parts.tint).add(new THREE.Color(glows[surface]));
   };
 
   const setGlow = (surface: Surface, glow: number) => {
@@ -81,9 +151,76 @@ export function createRoom(colors: RoomColors): Room {
   };
 
   for (const surface of Object.keys(colors) as Surface[]) setColor(surface, colors[surface]);
+  // Di partenza: i due muri davanti della vista di partenza bassi (main.ts lo
+  // ripete con la vista vera e le porte).
+  setCutaway(['frontLeft', 'frontRight'], {});
 
-  const surfaces = [floorParts.mesh, walls.left, walls.right, ...trims.wallLeft.group.children, ...trims.wallRight.group.children];
-  return { group, floor: floorParts.mesh, surfaces: surfaces as THREE.Mesh[], setColor, setGlow };
+  return { group, floor: floorParts.mesh, surfaces, setColor, setGlow, setCutaway };
+}
+
+/**
+ * Disegna un muro: alto (fino al bordo in alto) o basso (muretto), a pezzi
+ * se ci sono varchi (porte sui muri bassi). Ogni pezzo ha il muro, il
+ * battiscopa all'interno e il bordo in cima, che fa vedere lo spessore.
+ * Cliccandoli col pennello si dipinge il loro muro.
+ * `lowNeighbours`: da quale estremità (-1, +1) il muro che "possiede" l'angolo è basso.
+ */
+function buildWall(
+  def: (typeof WALLS)[number],
+  parts: WallParts,
+  low: boolean,
+  openings: [number, number][],
+  lowNeighbours: number[],
+): void {
+  const H = ROOM_HALF;
+  const T = WALL_THICKNESS;
+  const height = low ? LOW_WALL : WALL_HEIGHT;
+  const across = def.sign * (H + T / 2);
+  // Da dove a dove va il muro lungo il suo asse.
+  const start = def.corners ? -H - T : -H;
+  const end = def.corners ? H + T : H;
+  // I pezzi: tutto il muro meno i varchi.
+  const spans: [number, number][] = [];
+  let from = start;
+  for (const [a, b] of [...openings].sort((p, q) => p[0] - q[0])) {
+    if (a > from) spans.push([from, a]);
+    from = Math.max(from, b);
+  }
+  if (end > from) spans.push([from, end]);
+
+  const add = (material: THREE.Material, along0: number, along1: number, y0: number, y1: number, c0: number, c1: number) => {
+    const len = along1 - along0;
+    if (len <= 1e-4) return;
+    const geo = def.alongX ? new THREE.BoxGeometry(len, y1 - y0, c1 - c0) : new THREE.BoxGeometry(c1 - c0, y1 - y0, len);
+    const mesh = new THREE.Mesh(geo, material);
+    const a = (along0 + along1) / 2;
+    const c = (c0 + c1) / 2;
+    if (def.alongX) mesh.position.set(a, (y0 + y1) / 2, c);
+    else mesh.position.set(c, (y0 + y1) / 2, a);
+    mesh.userData.surface = def.surface;
+    parts.group.add(mesh);
+  };
+
+  // Il lato interno del muro (verso il centro della stanza) e il battiscopa davanti a lui.
+  const inner = def.sign * H;
+  const boardC: [number, number] = def.sign < 0 ? [inner, inner + BOARD_T] : [inner - BOARD_T, inner];
+  const capC: [number, number] = [across - CAP_T / 2, across + CAP_T / 2];
+  for (const [a, b] of spans) {
+    add(parts.wall, a, b, -FLOOR_THICKNESS, height, across - T / 2, across + T / 2);
+    add(parts.baseboard, Math.max(a, -H), Math.min(b, H), 0, BOARD_H, boardC[0], boardC[1]);
+    // Il bordo in cima sporge un filo; sui muri in mezzo agli angoli si ferma
+    // prima dell'angolo, dove c'è già il bordo del muro che lo chiude (se è alto anche lui).
+    let c0 = a;
+    let c1 = b;
+    if (def.corners) {
+      if (a <= start) c0 = a - (CAP_T - T) / 2;
+      if (b >= end) c1 = b + (CAP_T - T) / 2;
+    } else if (!low) {
+      if (a <= start && !lowNeighbours.includes(-1)) c0 = a + (CAP_T - T) / 2;
+      if (b >= end && !lowNeighbours.includes(1)) c1 = b - (CAP_T - T) / 2;
+    }
+    add(parts.cap, c0, c1, height, height + CAP_H, capC[0], capC[1]);
+  }
 }
 
 function createFloor(): { mesh: THREE.Mesh; top: THREE.MeshStandardMaterial; side: THREE.MeshStandardMaterial } {
@@ -123,81 +260,3 @@ function createGridLines(): THREE.LineSegments {
   return lines;
 }
 
-function createWalls(): { left: THREE.Mesh; right: THREE.Mesh } {
-  const length = GRID_SIZE * CELL_SIZE;
-  const totalHeight = WALL_HEIGHT + FLOOR_THICKNESS;
-  const centerY = totalHeight / 2 - FLOOR_THICKNESS;
-
-  // Parete DESTRA a schermo (lungo l'asse x, dietro la riga z = 0).
-  // È più lunga dello spessore per chiudere bene l'angolo.
-  const right = new THREE.Mesh(
-    new THREE.BoxGeometry(length + WALL_THICKNESS, totalHeight, WALL_THICKNESS),
-    flatMaterial(0xffffff),
-  );
-  right.position.set(-WALL_THICKNESS / 2, centerY, -ROOM_HALF - WALL_THICKNESS / 2);
-
-  // Parete SINISTRA a schermo (lungo l'asse z, dietro la colonna x = 0).
-  const left = new THREE.Mesh(
-    new THREE.BoxGeometry(WALL_THICKNESS, totalHeight, length),
-    flatMaterial(0xffffff),
-  );
-  left.position.set(-ROOM_HALF - WALL_THICKNESS / 2, centerY, 0);
-
-  for (const wall of [right, left]) {
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-  }
-  right.name = 'wall-right';
-  right.userData.surface = 'wallRight';
-  left.name = 'wall-left';
-  left.userData.surface = 'wallLeft';
-  return { left, right };
-}
-
-/**
- * Rifiniture di una parete: battiscopa lungo il pavimento e bordo sopra la
- * parete (fa vedere lo spessore del muro). Cliccandole col pennello si
- * dipinge la loro parete.
- */
-function createTrims(surface: 'wallLeft' | 'wallRight'): {
-  group: THREE.Group;
-  baseboard: THREE.MeshStandardMaterial;
-  cap: THREE.MeshStandardMaterial;
-} {
-  const length = GRID_SIZE * CELL_SIZE;
-  const baseboard = flatMaterial(0xffffff);
-  const cap = flatMaterial(0xffffff);
-  const group = new THREE.Group();
-
-  const boardH = 0.16;
-  const boardT = 0.05;
-  const capH = 0.07;
-  const capT = WALL_THICKNESS + 0.08;
-  const isRight = surface === 'wallRight';
-  // Lungo la parete: la destra corre lungo x, la sinistra lungo z.
-  const board = new THREE.Mesh(
-    isRight ? new THREE.BoxGeometry(length, boardH, boardT) : new THREE.BoxGeometry(boardT, boardH, length),
-    baseboard,
-  );
-  const top = new THREE.Mesh(
-    isRight
-      ? new THREE.BoxGeometry(length + capT, capH, capT)
-      : new THREE.BoxGeometry(capT, capH, length), // l'angolo lo copre già il bordo della parete destra
-    cap,
-  );
-  const wallMid = -ROOM_HALF - WALL_THICKNESS / 2;
-  if (isRight) {
-    board.position.set(0, boardH / 2, -ROOM_HALF + boardT / 2);
-    top.position.set(-capT / 2 + 0.04, WALL_HEIGHT + capH / 2, wallMid);
-  } else {
-    board.position.set(-ROOM_HALF + boardT / 2, boardH / 2, 0);
-    top.position.set(wallMid, WALL_HEIGHT + capH / 2, (capT - WALL_THICKNESS) / 2);
-  }
-  for (const m of [board, top]) {
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.userData.surface = surface;
-    group.add(m);
-  }
-  return { group, baseboard, cap };
-}

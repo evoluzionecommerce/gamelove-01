@@ -593,6 +593,7 @@ function touchHelpText(state: PlacementState): string {
     row('Tocco', 'su un mobile per selezionarlo'),
     row('Colori', 'dipingi mobili, pavimento e pareti'),
     row('2 dita', 'sposta e ingrandisci la vista; un dito sul vuoto la sposta'),
+    row('Gira', 'le due frecce tonde in alto girano la stanza: vedi e arredi gli altri muri'),
   ].join('');
 }
 
@@ -609,7 +610,7 @@ function mouseHelpText(state: PlacementState): string {
       `<div class="title">${title}</div>`,
       row('Clic', 'posa'),
       state.canRepeat ? row('Shift+clic', 'posa e continua con un altro (o "Più copie")') : '',
-      row('R', state.held && isWallItem(state.held) ? 'passa sull\'altra parete' : 'ruota di 45°'),
+      row('R', state.held && isWallItem(state.held) ? 'passa sull\'altra parete in fondo' : 'ruota di 45°'),
       row('Colori', 'clic su un colore per tingerlo'),
       row('Frecce', 'sposta di 10 cm (anche coi pulsanti in basso a destra)'),
       row('Esc', state.moving ? 'annulla, torna dov\'era' : 'rimetti giù'),
@@ -647,6 +648,7 @@ function mouseHelpText(state: PlacementState): string {
     row('Colori', 'scegli un colore e dipingi mobili, pavimento e pareti'),
     row(`${MOD}+Z`, 'annulla, con Shift ripeti'),
     row('Rotella', 'zoom; spazio o tasto centrale + trascina: sposta la vista'),
+    row('Q / W', 'gira la stanza: vedi e arredi gli altri muri'),
   ].join('');
 }
 
@@ -1082,6 +1084,9 @@ export interface MemoryBarActions {
   center(): void;
   zoomIn(): void;
   zoomOut(): void;
+  /** Gira la vista di un quarto intorno alla stanza (per vedere e arredare gli altri muri). */
+  turnLeft(): void;
+  turnRight(): void;
   /** Passa al modo "Guarda": telecamera bassa, con la prospettiva. */
   look(): void;
 }
@@ -1099,6 +1104,9 @@ export const MOD = IS_MAC ? 'Cmd' : 'Ctrl';
 
 const ICON_UNDO = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg>`;
 const ICON_REDO = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg>`;
+/** Girare la vista: una freccia che gira intorno a un rombo (la stanza vista dall'alto). */
+const ICON_TURN_LEFT = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 9.2l3.4 2.8-3.4 2.8-3.4-2.8z" fill="${paletteCss('cielo')}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6.6 20.4l-.3-3.5 3.4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_TURN_RIGHT = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="transform:scaleX(-1)"><path d="M12 9.2l3.4 2.8-3.4 2.8-3.4-2.8z" fill="${paletteCss('cielo')}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6.6 20.4l-.3-3.5 3.4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_CENTER = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.2l3.6 2v3.8L12 16l-3.6-2v-3.8z" fill="${paletteCss('cielo')}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
 const ICON_ZOOM_IN = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M10.5 7.8v5.4M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const ICON_ZOOM_OUT = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
@@ -1133,6 +1141,8 @@ export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
   makeButton(ICON_ZOOM_OUT, 'Rimpicciolisci', 'Rimpicciolisci (rotella)', actions.zoomOut).classList.add('mem-icon', 'wide-only');
   makeButton(ICON_ZOOM_IN, 'Ingrandisci', 'Ingrandisci (rotella)', actions.zoomIn).classList.add('mem-icon', 'wide-only');
   makeButton(ICON_CENTER, 'Centra', 'Centra la stanza: la rivedi tutta', actions.center).classList.add('mem-icon');
+  makeButton(ICON_TURN_LEFT, 'Gira a sinistra', 'Gira la stanza a sinistra (Q): vedi e arredi gli altri muri', actions.turnLeft).classList.add('mem-icon');
+  makeButton(ICON_TURN_RIGHT, 'Gira a destra', 'Gira la stanza a destra (W): vedi e arredi gli altri muri', actions.turnRight).classList.add('mem-icon');
   const sep3 = document.createElement('span');
   sep3.className = 'mem-sep';
   bar.appendChild(sep3);

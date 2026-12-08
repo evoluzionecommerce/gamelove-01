@@ -15,6 +15,8 @@ export interface Stage {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.OrthographicCamera;
+  /** Il sole e la luce di riempimento: girano con la vista (view.ts), così ogni lato si vede uguale. */
+  lights: THREE.Group;
 }
 
 export function createStage(container: HTMLElement): Stage {
@@ -35,14 +37,14 @@ export function createStage(container: HTMLElement): Stage {
   camera.position.set(distance, distance, distance);
   camera.lookAt(0, 0.6, 0);
 
-  addLights(scene);
+  const lights = addLights(scene);
 
   renderer.setSize(container.clientWidth, container.clientHeight);
 
-  return { renderer, scene, camera };
+  return { renderer, scene, camera, lights };
 }
 
-function addLights(scene: THREE.Scene): void {
+function addLights(scene: THREE.Scene): THREE.Group {
   // Luce "cielo/terra": illumina tutto in modo morbido, senza ombre.
   scene.add(new THREE.HemisphereLight(COLORS.skyLight, COLORS.groundLight, 1.55));
 
@@ -50,10 +52,14 @@ function addLights(scene: THREE.Scene): void {
   // stanza: dà il chiaroscuro ai lati dei mobili (niente ombre proiettate).
   const sun = new THREE.DirectionalLight(COLORS.sunLight, 2.3);
   sun.position.set(7, 9, 2.5);
-  scene.add(sun);
+  // Sole e riempimento girano insieme alla vista: stanno in un gruppo.
+  const turning = new THREE.Group();
+  turning.add(sun, sun.target);
+  scene.add(turning);
 
   // Una luce di riempimento leggera da sinistra, così il lato in ombra dei mobili non diventa grigio.
   const fill = new THREE.DirectionalLight(COLORS.fillLight, 0.6);
   fill.position.set(-3, 6, 9);
-  scene.add(fill);
+  turning.add(fill, fill.target);
+  return turning;
 }

@@ -28,6 +28,9 @@ import type { FurnitureSpec } from './furniture/types';
  *   convertono moltiplicando la posizione per 8 (ogni mobile resta dov'era).
  * - Versione 6 (rotazione a 45°): `rotation` è in ottavi di giro (0-7) invece
  *   che in quarti (0-3). Le stanze di prima si convertono raddoppiandola.
+ *   Con i quattro muri (stessa versione) `colors` ha in più `wallFrontLeft` e
+ *   `wallFrontRight`: le stanze che non li hanno prendono i colori di partenza;
+ *   le cose a parete possono avere anche le rotazioni 2 e 4 (muri davanti).
  */
 export const ROOM_DOC_VERSION = 6;
 
@@ -59,9 +62,7 @@ export function isPristine(doc: RoomDoc): boolean {
   return (
     doc.items.length === 0 &&
     doc.storage.length === 0 &&
-    doc.colors.floor === d.floor &&
-    doc.colors.wallLeft === d.wallLeft &&
-    doc.colors.wallRight === d.wallRight
+    (Object.keys(d) as Surface[]).every((s) => doc.colors[s] === d[s])
   );
 }
 

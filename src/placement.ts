@@ -27,12 +27,13 @@ import { buildFurniture, furnitureBounds } from './furniture/builder';
 import { findPreset, presetForBase } from './furniture/presets';
 import { baseOf, cloneSpec, normalizeSpec, sameSpec, specKey } from './furniture/spec';
 import type { ColorSlotId, FurnitureSpec, StyleId } from './furniture/types';
-import { Grid, nextRotation, placedFootprint, rotationAngle, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
+import { Grid, SURFACES, nextRotation, placedFootprint, rotationAngle, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
+import { backWalls, isBackWall, onViewQuarter, screenToRoom, viewQuarter } from './orbit';
 import { paletteCss, type PaletteId } from './palette';
 import type { Room } from './room';
 import type { RoomDoc } from './roomDoc';
 import type { View } from './view';
-import { allSpots, clampSpot, isWallItem, otherWall, otherWallSpots, placementToSpot, spotToPlacement, wallPointOnRay, wallSideOf } from './walls';
+import { allSpots, clampSpot, isWallItem, otherWall, otherWallSpots, placementToSpot, spotToPlacement, wallAlongX, wallPointOnRay, wallSideOf } from './walls';
 
 /** Cosa sta facendo il giocatore in questo momento. */
 export type Tool =
@@ -419,14 +420,14 @@ export function createPlacement(opts: {
       let best: { origin: Cell; rotation: Rotation } | null = null;
       let bestDist = Infinity;
       for (const spot of allSpots(spec)) {
-        const placed = spotToPlacement(spot);
+        const placed = spotToPlacement(spec, spot);
         const dist = (placed.origin.x - start.x) ** 2 + (placed.origin.z - start.z) ** 2;
         if (dist < bestDist && grid.canPlace(placedFootprint(spec, placed.rotation, placed.origin).cells)) {
           best = placed;
           bestDist = dist;
         }
       }
-      return best ?? spotToPlacement(clampSpot(spec, 'right', start.x));
+      return best ?? spotToPlacement(spec, clampSpot(spec, backWalls()[0], start.x));
     }
     return { origin: freeFloorSpotNear(spec, rotation, start), rotation };
   }
@@ -466,7 +467,7 @@ export function createPlacement(opts: {
       while (obj && obj.userData.itemId === undefined) obj = obj.parent;
       if (obj) {
         const id = obj.userData.itemId as number;
-        if (meshes.has(id) && !obj.userData.vanishing && !stack.includes(id)) stack.push(id);
+        if (meshes.has(id) && obj.visible && !obj.userData.vanishing && !stack.includes(id)) stack.push(id);
       }
       if (hit.object === floor) {
         // Gli oggetti piccoli (il robot, una radio) sono difficili da centrare
@@ -496,7 +497,7 @@ export function createPlacement(opts: {
       while (obj && obj.userData.itemId === undefined) obj = obj.parent;
       if (obj) {
         const id = obj.userData.itemId as number;
-        if (meshes.has(id) && !obj.userData.vanishing) return { item: id };
+        if (meshes.has(id) && obj.visible && !obj.userData.vanishing) return { item: id };
         continue;
       }
       const surface = hit.object.userData.surface as Surface | undefined;
@@ -519,11 +520,44 @@ export function createPlacement(opts: {
     group.position.copy(footprintCenter(item.origin, w, d));
     group.rotation.y = rotationAngle(item.rotation);
     group.userData.itemId = item.id;
+    group.visible = shownOnWall(item);
     if (anim === 'pop') group.scale.setScalar(0.001);
     itemsGroup.add(group);
     meshes.set(item.id, group);
     anims.push({ object: group, elapsed: 0, kind: anim });
   }
+
+  /** Le cose appese ai due muri davanti (bassi) non si vedono: si gira la vista per arredarli. */
+  function shownOnWall(item: PlacedItem): boolean {
+    if (!isWallItem(item.spec)) return true;
+    const side = wallSideOf(item.rotation);
+    return !side || isBackWall(side);
+  }
+
+  /**
+   * La vista ha girato (a metà del giro, vedi view.ts): le cose appese ai muri
+   * davanti spariscono, quelle dei muri in fondo ricompaiono; il mobile
+   * selezionato, se sparisce, si lascia; quello in mano, se è appeso a un muro
+   * che ora sta davanti, passa sul muro in fondo allo stesso punto.
+   */
+  onViewQuarter(() => {
+    for (const item of grid.allItems()) {
+      const mesh = meshes.get(item.id);
+      if (mesh) mesh.visible = shownOnWall(item);
+    }
+    const sel = selectedItem();
+    if (sel && !shownOnWall(sel)) select(null);
+    if (tool.kind === 'holding' && isWallItem(tool.spec) && holdOrigin) {
+      const spot = placementToSpot(holdOrigin, tool.rotation);
+      if (spot && !isBackWall(spot.side)) {
+        const next = spotToPlacement(tool.spec, otherWall(tool.spec, spot));
+        holdOrigin = next.origin;
+        tool = { ...tool, rotation: next.rotation };
+      }
+    }
+    refresh();
+    emit();
+  });
 
   function removeItemMesh(id: number, animated: boolean): void {
     const group = meshes.get(id);
@@ -728,11 +762,12 @@ export function createPlacement(opts: {
       };
       if (inside && isWallItem(box.spec)) {
         const side = placementToSpot(o, box.rotation)?.side;
-        const inset = 0.6; // appena davanti al muro
-        if (side === 'right') {
+        // Appena davanti al muro (i muri davanti stanno dalla parte dell'ultima riga o colonna).
+        const inset = side === 'frontLeft' || side === 'frontRight' ? GRID_SIZE - 0.6 : 0.6;
+        if (side && wallAlongX(side)) {
           add({ x: 0, z: inset }, { x: o.x, z: inset }, o.x);
           add({ x: o.x + w, z: inset }, { x: GRID_SIZE, z: inset }, GRID_SIZE - o.x - w);
-        } else if (side === 'left') {
+        } else if (side) {
           add({ x: inset, z: 0 }, { x: inset, z: o.z }, o.z);
           add({ x: inset, z: o.z + d }, { x: inset, z: GRID_SIZE }, GRID_SIZE - o.z - d);
         }
@@ -758,26 +793,34 @@ export function createPlacement(opts: {
 
   // ---------- Spostamento fine: 10 cm alla volta ----------
 
-  /** In quali direzioni si può spostare di 10 cm (porte e cose appese: solo lungo il muro). */
+  /**
+   * In quali direzioni si può spostare di 10 cm (porte e cose appese: solo
+   * lungo il muro). Le direzioni sono "dello schermo" (come le frecce le
+   * intendono nella vista di partenza): con la vista girata di un quarto
+   * (o tre) x e z si scambiano.
+   */
   function nudgeAxes(): { x: boolean; z: boolean } | null {
     const sel = selectedItem();
     const box = tool.kind === 'holding' ? tool : sel && !editing ? sel : null;
     if (!box) return null;
     if (!isWallItem(box.spec)) return { x: true, z: true };
     const side = wallSideOf(box.rotation);
-    return { x: side === 'right', z: side === 'left' };
+    const alongX = !!side && wallAlongX(side);
+    const swap = viewQuarter() % 2 === 1;
+    return { x: alongX !== swap, z: !!side && alongX === swap };
   }
 
-  /** Sposta di una cella (10 cm) il mobile in mano o quello selezionato. */
-  function nudge(dx: number, dz: number): void {
+  /** Sposta di una cella (10 cm) il mobile in mano o quello selezionato; dx e dz sono "dello schermo". */
+  function nudge(sx: number, sz: number): void {
     const axes = nudgeAxes();
-    if (!axes || (dx !== 0 && !axes.x) || (dz !== 0 && !axes.z)) return;
+    if (!axes || (sx !== 0 && !axes.x) || (sz !== 0 && !axes.z)) return;
+    const { x: dx, z: dz } = screenToRoom(sx, sz);
     if (tool.kind === 'holding') {
       if (!holdOrigin) return;
       holdOrigin = { x: holdOrigin.x + dx, z: holdOrigin.z + dz };
       if (isWallItem(tool.spec)) {
         const spot = placementToSpot(holdOrigin, tool.rotation);
-        if (spot) holdOrigin = spotToPlacement(clampSpot(tool.spec, spot.side, spot.offset)).origin;
+        if (spot) holdOrigin = spotToPlacement(tool.spec, clampSpot(tool.spec, spot.side, spot.offset)).origin;
       }
       refresh();
       return;
@@ -958,7 +1001,7 @@ export function createPlacement(opts: {
     // Porte e finestre non girano: passano sull'altra parete, allo stesso punto.
     // Se lì è occupato, si prova accanto (il posto libero più vicino su quella parete).
     const spot = isWallItem(item.spec) ? placementToSpot(item.origin, item.rotation) : null;
-    const swaps = spot ? otherWallSpots(item.spec, spot).map(spotToPlacement) : null;
+    const swaps = spot ? otherWallSpots(item.spec, spot).map((s) => spotToPlacement(item.spec, s)) : null;
     const rotation = swaps ? swaps[0].rotation : nextRotation(item.rotation);
     const old = placedFootprint(item.spec, item.rotation, item.origin);
     const next = placedFootprint(item.spec, rotation, { x: 0, z: 0 });
@@ -1092,7 +1135,7 @@ export function createPlacement(opts: {
     for (const old of before.values()) removeItemMesh(old.id, true);
     if (selectedId === null) editing = false;
 
-    for (const surface of ['floor', 'wallLeft', 'wallRight'] as const) {
+    for (const surface of SURFACES) {
       room.setColor(surface, grid.surfaceColor(surface));
     }
 
@@ -1138,7 +1181,7 @@ export function createPlacement(opts: {
     if (isWallItem(tool.spec)) {
       // Porte e finestre: si passa sull'altra parete, allo stesso punto.
       const spot = holdOrigin ? placementToSpot(holdOrigin, tool.rotation) : null;
-      const next = spotToPlacement(otherWall(tool.spec, spot ?? { side: 'right', offset: 0 }));
+      const next = spotToPlacement(tool.spec, otherWall(tool.spec, spot ?? { side: backWalls()[0], offset: 0 }));
       if (holdOrigin) holdOrigin = next.origin;
       tool = { ...tool, rotation: next.rotation };
       refresh();
@@ -1234,7 +1277,7 @@ export function createPlacement(opts: {
       setRayAt(x, y);
       const p = wallPointOnRay(raycaster.ray);
       const len = footprintLength(tool.spec);
-      const placed = spotToPlacement(clampSpot(tool.spec, p.side, p.along + grab.x - len / 2));
+      const placed = spotToPlacement(tool.spec, clampSpot(tool.spec, p.side, p.along + grab.x - len / 2));
       holdOrigin = placed.origin;
       if (placed.rotation !== tool.rotation) tool = { ...tool, rotation: placed.rotation };
       return;

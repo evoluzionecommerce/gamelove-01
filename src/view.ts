@@ -4,10 +4,14 @@
 //   in qualsiasi forma di finestra, stretta o larga.
 // - Zoom e spostamento: li chiedono i gesti (due dita, rotella, trascinamento)
 //   con `zoomAt` e `panBy`; `center` riporta la stanza intera con un'animazione.
-// La telecamera non si muove mai: cambia solo il "riquadro" che inquadra
-// (camera ortografica), quindi la vista isometrica resta identica.
+// - Girare: `turn` porta la telecamera di un quarto di giro intorno alla
+//   stanza (orbit.ts), con un'animazione; a metà giro cambiano i muri in fondo.
+//   Le luci girano con lei, così ogni lato della stanza si vede uguale.
+// Per zoom e spostamento la telecamera non si muove: cambia solo il "riquadro"
+// che inquadra (camera ortografica), quindi la vista isometrica resta identica.
 import * as THREE from 'three';
 import { FLOOR_THICKNESS, ROOM_HALF, WALL_HEIGHT, WALL_THICKNESS } from './constants';
+import { quarterAngle, quarterOf, setViewQuarter, viewQuarter } from './orbit';
 
 /** Spazio occupato dall'interfaccia ai quattro lati dello schermo, in pixel. */
 export interface Insets {
@@ -39,6 +43,8 @@ export interface View {
   unfocus(): void;
   /** Vero se la vista è già quella "intera e centrata". */
   isCentered(): boolean;
+  /** Gira la vista di un quarto intorno alla stanza: 1 = verso destra, -1 = verso sinistra. */
+  turn(direction: 1 | -1): void;
   /** Avvisa quando la vista è cambiata (serve a ricalcolare cosa c'è sotto il mouse). */
   onChange(listener: () => void): void;
 }
@@ -50,8 +56,10 @@ const MAX_ZOOM = 4;
 const FIT_MARGIN = 1.06;
 /** Con `focus` lo zoom va al massimo (come col pizzico), ma l'oggetto non supera questa parte dello spazio libero. */
 const FOCUS_FILL = 0.95;
+/** Durata di un quarto di giro, in secondi. */
+const TURN_TIME = 0.5;
 
-export function createView(camera: THREE.OrthographicCamera, container: HTMLElement): View {
+export function createView(camera: THREE.OrthographicCamera, container: HTMLElement, lights?: THREE.Object3D): View {
   // Ingombro della stanza come lo vede la telecamera (x a destra, y in alto).
   // Contano il pavimento (con il suo spessore) e la cima delle due pareti.
   camera.updateMatrixWorld();
@@ -67,8 +75,25 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
     v.set(x, y, z).applyMatrix4(inv);
     room.expandByPoint(new THREE.Vector2(v.x, v.y));
   }
+  // Girando la vista di un quarto la stanza (che è quadrata) si vede con lo
+  // stesso ingombro: questi valori restano buoni per tutti e quattro i lati.
   const roomCenter = room.getCenter(new THREE.Vector2());
   const roomSize = room.getSize(new THREE.Vector2());
+
+  // ---------- Il giro intorno alla stanza ----------
+  const Y = new THREE.Vector3(0, 1, 0);
+  const LOOK_AT = new THREE.Vector3(0, 0.6, 0);
+  const startOffset = camera.position.clone().sub(LOOK_AT);
+  let angle = quarterAngle(viewQuarter());
+  /** Il giro in corso (null = fermo). L'angolo di arrivo può superare un giro intero: conta solo il quarto. */
+  let spin: { from: number; to: number; t: number } | null = null;
+  function placeCamera(): void {
+    camera.position.copy(startOffset).applyAxisAngle(Y, angle).add(LOOK_AT);
+    camera.lookAt(LOOK_AT);
+    camera.updateMatrixWorld();
+    if (lights) lights.rotation.y = angle;
+  }
+  placeCamera();
 
   let width = 1;
   let height = 1;
@@ -95,7 +120,7 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
     const p = new THREE.Vector3();
     for (let i = 0; i < 8; i++) {
       p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
-      p.applyMatrix4(inv);
+      p.applyMatrix4(camera.matrixWorldInverse);
       b.expandByPoint(new THREE.Vector2(p.x, p.y));
     }
     const size = b.getSize(new THREE.Vector2());
@@ -166,6 +191,19 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
   return {
     update(dt) {
       let changed = false;
+      if (spin) {
+        spin.t = Math.min(spin.t + dt / TURN_TIME, 1);
+        const k = spin.t * spin.t * (3 - 2 * spin.t); // parte e arriva piano
+        angle = THREE.MathUtils.lerp(spin.from, spin.to, k);
+        placeCamera();
+        if (spin.t >= 1) {
+          spin = null;
+          if (focusBox) goal = focusGoal(focusBox);
+        }
+        // A metà giro i muri in fondo diventano quelli nuovi (e le cose appese con loro).
+        setViewQuarter(quarterOf(angle));
+        changed = true;
+      }
       const k = 1 - Math.exp(-dt * 12);
       for (const side of ['top', 'right', 'bottom', 'left'] as const) {
         const d = insetsGoal[side] - insets[side];
@@ -254,6 +292,12 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
       const z = goal ? goal.zoom : zoom;
       const p = goal ? goal.pan : pan;
       return Math.abs(z - 1) < 0.01 && p.length() < 0.01;
+    },
+
+    turn(direction) {
+      const to = (spin ? spin.to : angle) + direction * (Math.PI / 2);
+      spin = { from: angle, to, t: 0 };
+      if (focusBox) goal = focusGoal(focusBox);
     },
 
     onChange(listener) {

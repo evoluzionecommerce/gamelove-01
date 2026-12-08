@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ROOM_HALF } from './constants';
+import { viewQuarter } from './orbit';
 
 export interface Look {
   /** Vero mentre si è nel modo Guarda. */
@@ -56,9 +57,10 @@ export function createLook(container: HTMLElement, onExit: () => void): Look {
   // Dall'alto (ma non a picco) fino quasi ad altezza d'occhi, mai sotto il pavimento.
   controls.minPolarAngle = THREE.MathUtils.degToRad(25);
   controls.maxPolarAngle = THREE.MathUtils.degToRad(84);
-  // Sempre dal lato aperto: tra la direzione +z (0°) e la direzione +x (90°).
-  controls.minAzimuthAngle = THREE.MathUtils.degToRad(4);
-  controls.maxAzimuthAngle = THREE.MathUtils.degToRad(86);
+  // Sempre dal lato dei muri bassi: nella vista di partenza tra la direzione +z
+  // (0°) e la direzione +x (90°); con la vista girata, un quarto in più per volta.
+  /** L'angolo (in gradi, tra -180 e 180) del centro del lato da cui si guarda. */
+  const sideCenter = () => ((((45 + 90 * viewQuarter()) % 360) + 540) % 360) - 180;
   controls.screenSpacePanning = false; // spostando si scivola sul pavimento
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   // Il punto guardato resta dentro la stanza.
@@ -104,8 +106,11 @@ export function createLook(container: HTMLElement, onExit: () => void): Look {
     document.body.classList.add('looking');
     const d = fitDistance();
     // Parte da dove sta l'isometrica (in alto sulla diagonale) e scende.
-    const from = new THREE.Spherical(d * 1.5, Math.acos(1 / Math.sqrt(3)), Math.PI / 4);
-    const to = new THREE.Spherical(d, THREE.MathUtils.degToRad(70), THREE.MathUtils.degToRad(38));
+    const c = sideCenter();
+    controls.minAzimuthAngle = THREE.MathUtils.degToRad(c - 41);
+    controls.maxAzimuthAngle = THREE.MathUtils.degToRad(c + 41);
+    const from = new THREE.Spherical(d * 1.5, Math.acos(1 / Math.sqrt(3)), THREE.MathUtils.degToRad(c));
+    const to = new THREE.Spherical(d, THREE.MathUtils.degToRad(70), THREE.MathUtils.degToRad(c - 7));
     fly = { t: 0, from, to };
     controls.enabled = false;
     controls.target.copy(TARGET);

@@ -60,8 +60,12 @@ export interface PlacedItem {
   cells: Cell[];
 }
 
-/** Le superfici della stanza che si possono colorare. */
-export type Surface = 'floor' | 'wallLeft' | 'wallRight';
+/**
+ * Le superfici della stanza che si possono colorare: il pavimento e i quattro
+ * muri (con i nomi della vista di partenza, vedi `WallSide` in walls.ts).
+ */
+export type Surface = 'floor' | 'wallLeft' | 'wallRight' | 'wallFrontLeft' | 'wallFrontRight';
+export const SURFACES: readonly Surface[] = ['floor', 'wallLeft', 'wallRight', 'wallFrontLeft', 'wallFrontRight'];
 
 /** Colore di pavimento e pareti (nomi della tavolozza). */
 export type RoomColors = Record<Surface, PaletteId>;

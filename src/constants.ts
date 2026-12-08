@@ -52,6 +52,9 @@ export const DEFAULT_ROOM_COLORS: RoomColors = {
   floor: 'sabbia',
   wallLeft: 'menta',
   wallRight: 'lilla',
+  // I muri davanti come quelli di fronte (ognuno si può ridipingere).
+  wallFrontLeft: 'lilla',
+  wallFrontRight: 'menta',
 };
 
 /**
