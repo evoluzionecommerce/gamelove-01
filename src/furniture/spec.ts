@@ -88,16 +88,84 @@ export function cellFootprint(spec: FurnitureSpec): Footprint {
 }
 
 /**
- * Impronta ruotata di `rotation` quarti di giro, nello stesso verso del
- * modello 3D (vedi placement.ts). Ogni quarto di giro: la cella (x, z) di un
- * rettangolo largo w e profondo d va in (d - 1 - z, x), e w e d si scambiano.
+ * Impronta ruotata di `rotation` ottavi di giro (scatti di 45°), nello stesso
+ * verso del modello 3D (vedi `rotationAngle` in grid.ts). Prima i quarti di
+ * giro interi: la cella (x, z) di un rettangolo largo w e profondo d va in
+ * (d - 1 - z, x), e w e d si scambiano. Poi, se avanza mezzo quarto, il
+ * mobile va in diagonale: vedi `diagonalFootprint`.
  */
 export function rotateFootprint(fp: Footprint, rotation: number): Footprint {
+  // La stessa impronta (cellFootprint la ricorda) ruotata allo stesso modo: si
+  // ricorda il risultato, perché la ricerca di un posto libero la chiede tante volte.
+  let byRotation = rotatedCache.get(fp);
+  if (!byRotation) rotatedCache.set(fp, (byRotation = new Map()));
+  const known = byRotation.get(rotation);
+  if (known) return known;
+  const result = rotateUncached(fp, rotation);
+  byRotation.set(rotation, result);
+  return result;
+}
+
+function rotateUncached(fp: Footprint, rotation: number): Footprint {
   let { width, depth, cells } = fp;
-  for (let i = 0; i < rotation; i++) {
+  for (let i = 0; i < Math.floor(rotation / 2); i++) {
     const d = depth;
     cells = cells.map((c) => ({ x: d - 1 - c.z, z: c.x }));
     [width, depth] = [depth, width];
+  }
+  const fpq = { width, depth, cells };
+  return rotation % 2 === 1 ? diagonalFootprint(fpq) : fpq;
+}
+
+const rotatedCache = new WeakMap<Footprint, Map<number, Footprint>>();
+
+/**
+ * L'impronta girata di altri 45° intorno al suo centro: un mobile in diagonale
+ * occupa le celle da 10 cm il cui centro cade dentro la sua forma (una
+ * "scaletta"). Il rettangolo che la contiene ha lo stesso centro, così il
+ * modello 3D (che gira intorno al centro) ci sta dentro preciso.
+ */
+function diagonalFootprint(fp: Footprint): Footprint {
+  const s = Math.SQRT1_2;
+  const cx = fp.width / 2;
+  const cz = fp.depth / 2;
+  const inside = new Set(fp.cells.map((c) => `${c.x},${c.z}`));
+  // Quanto si allarga la forma girata: gli angoli delle celle, girati.
+  let ex = 0;
+  let ez = 0;
+  for (const c of fp.cells) {
+    for (const [px, pz] of [
+      [c.x, c.z],
+      [c.x + 1, c.z],
+      [c.x, c.z + 1],
+      [c.x + 1, c.z + 1],
+    ]) {
+      const x = px - cx;
+      const z = pz - cz;
+      // Stesso verso del modello: x' = x cos(-45°) + z sin(-45°), z' = -x sin(-45°) + z cos(-45°).
+      ex = Math.max(ex, Math.abs((x - z) * s));
+      ez = Math.max(ez, Math.abs((x + z) * s));
+    }
+  }
+  // Misura intera con la stessa "parità" della forma di partenza, così il
+  // centro resta su una riga o al centro di una cella come prima.
+  const size = (extent: number, original: number) => {
+    let n = Math.floor(extent * 2 + 1e-6);
+    if ((n - original) % 2 !== 0) n++;
+    return Math.max(n, 1);
+  };
+  const width = size(ex, fp.width);
+  const depth = size(ez, fp.depth);
+  const cells: { x: number; z: number }[] = [];
+  for (let i = 0; i < width; i++) {
+    for (let j = 0; j < depth; j++) {
+      // Centro della cella, riportato indietro di 45° nella forma di partenza.
+      const x = i + 0.5 - width / 2;
+      const z = j + 0.5 - depth / 2;
+      const qx = (x + z) * s + cx;
+      const qz = (-x + z) * s + cz;
+      if (inside.has(`${Math.floor(qx)},${Math.floor(qz)}`)) cells.push({ x: i, z: j });
+    }
   }
   return { width, depth, cells };
 }

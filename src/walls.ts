@@ -25,9 +25,10 @@ export type WallSide = 'left' | 'right';
 /**
  * La rotazione del modello su ogni parete: il "dietro" del modello (verso -z
  * quando non è ruotato) va contro il muro. Sulla destra non si ruota; sulla
- * sinistra sono tre quarti di giro (il davanti guarda verso +x).
+ * sinistra sono tre quarti di giro, cioè 6 ottavi (il davanti guarda verso +x).
+ * Le cose a parete non vanno mai in diagonale.
  */
-const ROTATION_OF: Record<WallSide, Rotation> = { right: 0, left: 3 };
+const ROTATION_OF: Record<WallSide, Rotation> = { right: 0, left: 6 };
 
 /**
  * Le fasce di altezza del muro (alto 3): bassa fino a circa 0,9 (termosifone,

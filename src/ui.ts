@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { buildFurniture, furnitureBounds } from './furniture/builder';
 import { LIGHT_PATCH } from './furniture/kit';
 import { findBase } from './furniture/bases';
-import { CATALOG_ROOMS, type RoomIcon } from './furniture/catalog';
+import { CATALOG_CATEGORIES, type CategoryIcon } from './furniture/catalog';
 import { footprintOf, optionAllowed, specKey } from './furniture/spec';
 import { STYLE_IDS, STYLES } from './furniture/styles';
 import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
@@ -54,40 +54,44 @@ const ACTION_ICONS = {
   ),
 };
 
-/** Le voci del Deposito usano il tasto dopo l'ultima stanza del catalogo. */
-const DEPOT_KEY = CATALOG_ROOMS.length + 1;
+/** Le voci del Deposito usano il tasto dopo l'ultima categoria del catalogo. */
+const DEPOT_KEY = CATALOG_CATEGORIES.length + 1;
 
-/** Dove si ricorda l'ultima stanza aperta del catalogo. */
-const ROOM_KEY = 'gamelove-01:catalogo-stanza';
+/** Dove si ricorda l'ultima categoria aperta del catalogo. */
+const ROOM_KEY = 'gamelove-01:catalogo-categoria';
 
-/** Le icone delle stanze del catalogo (stesso stile delle altre). */
-const ROOM_ICONS: Record<RoomIcon, string> = {
-  soggiorno: icon(
+/** Le icone delle categorie del catalogo (stesso stile delle altre). */
+const ROOM_ICONS: Record<CategoryIcon, string> = {
+  sedute: icon(
     `<path d="M5.5 11V8.5A2.5 2.5 0 0 1 8 6h8a2.5 2.5 0 0 1 2.5 2.5V11" ${ICON_LINE}/>` +
       `<path d="M3.5 12a1.5 1.5 0 0 1 3 0v2.5h11V12a1.5 1.5 0 0 1 3 0v5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" fill="${paletteCss('rosa')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
       `<path d="M6 18v2M18 18v2" ${ICON_LINE}/>`,
   ),
-  camera: icon(
+  letti: icon(
     `<path d="M3.5 18.5V6M3.5 14h17v4.5" ${ICON_LINE}/>` +
       `<path d="M8.5 14v-3a1.5 1.5 0 0 1 1.5-1.5h8.5a2 2 0 0 1 2 2V14" fill="${paletteCss('cielo')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
       `<rect x="4.5" y="10" width="3.5" height="3" rx="1.2" fill="${paletteCss('crema')}" stroke="currentColor" stroke-width="1.6"/>`,
   ),
-  cucina: icon(
-    `<path d="M5 10h14v7.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5z" fill="${paletteCss('pesca')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
-      `<path d="M3 10h18M2.5 12.5H5M19 12.5h2.5M9 4.5c0 1.5 1 1.5 1 3M13.5 4.5c0 1.5 1 1.5 1 3" ${ICON_LINE}/>`,
+  tavoli: icon(
+    `<rect x="3" y="7.5" width="18" height="3.5" rx="1.2" fill="${paletteCss('pesca')}" stroke="currentColor" stroke-width="2"/>` +
+      `<path d="M6 11v8.5M18 11v8.5M6 15h12" ${ICON_LINE}/>`,
   ),
-  bagno: icon(
-    `<path d="M3.5 11.5h17v2a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-5z" fill="${paletteCss('menta')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
-      `<path d="M6.5 11.5V6a2 2 0 0 1 3.8-.9M7.5 18.5 6.5 20.5M16.5 18.5l1 2" ${ICON_LINE}/>`,
+  contenitori: icon(
+    `<rect x="5" y="3.5" width="14" height="16" rx="1.8" fill="${paletteCss('menta')}" stroke="currentColor" stroke-width="2"/>` +
+      `<path d="M5 9h14M5 14.5h14M10.5 6.3h3M10.5 11.8h3M10.5 17h3M7 19.5v1.5M17 19.5v1.5" ${ICON_LINE}/>`,
   ),
-  studio: icon(
-    `<rect x="4" y="4.5" width="16" height="10" rx="1.8" fill="${paletteCss('lilla')}" stroke="currentColor" stroke-width="2"/>` +
-      `<path d="M12 14.5v4M8 19.5h8" ${ICON_LINE}/>`,
+  luci: icon(
+    `<path d="M8 3.5h8l2.5 7h-13z" fill="${paletteCss('limone')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M12 10.5v9M8 20.5h8" ${ICON_LINE}/>`,
   ),
   decorazioni: icon(
     `<rect x="4" y="4" width="16" height="16" rx="2" fill="${paletteCss('crema')}" stroke="currentColor" stroke-width="2"/>` +
       `<path d="M4.5 17 9.5 11.5l3.5 3.5 2-2 4.5 4.5" fill="${paletteCss('salvia')}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>` +
       `<circle cx="15.5" cy="8.5" r="1.8" fill="${paletteCss('limone')}" stroke="currentColor" stroke-width="1.4"/>`,
+  ),
+  tv: icon(
+    `<rect x="4" y="4.5" width="16" height="10" rx="1.8" fill="${paletteCss('lilla')}" stroke="currentColor" stroke-width="2"/>` +
+      `<path d="M12 14.5v4M8 19.5h8" ${ICON_LINE}/>`,
   ),
   casa: icon(
     `<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="${paletteCss('limone')}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>` +
@@ -152,12 +156,12 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   helpToggle.addEventListener('click', () => setHelpOpen(!help.classList.contains('open')));
   document.body.appendChild(help);
 
-  // ---------- Barra del catalogo: stanze, e dentro gruppi per tipo ----------
-  // Primo livello: le stanze (più il Deposito), una fila di pulsanti. Secondo
-  // livello: i gruppi della stanza aperta, ognuno col suo titoletto, dentro la
+  // ---------- Barra del catalogo: categorie, e dentro i gruppi ----------
+  // Primo livello: le categorie (più il Deposito), una fila di pulsanti. Secondo
+  // livello: i gruppi della categoria aperta, ognuno col suo titoletto, dentro la
   // lista che scorre (di lato su desktop, in giù sul telefono).
   // C'è UN pulsante per voce del catalogo (così l'icona si disegna una volta);
-  // aprendo una stanza i pulsanti vanno nei suoi gruppi.
+  // aprendo una categoria i pulsanti vanno nei suoi gruppi.
   const bar = document.createElement('div');
   bar.className = 'catalog';
   const buttons = new Map<string, HTMLButtonElement>();
@@ -188,8 +192,8 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   );
 
   const tabButtons: HTMLButtonElement[] = [];
-  const depotIndex = CATALOG_ROOMS.length;
-  const savedRoom = CATALOG_ROOMS.findIndex((r) => r.id === readSaved(ROOM_KEY));
+  const depotIndex = CATALOG_CATEGORIES.length;
+  const savedRoom = CATALOG_CATEGORIES.findIndex((r) => r.id === readSaved(ROOM_KEY));
   let openTab = -1;
   const showTab = (index: number) => {
     const changed = index !== openTab;
@@ -197,7 +201,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     tabButtons.forEach((t, i) => t.classList.toggle('open', i === index));
     depot.hidden = index !== depotIndex;
     groupsBox.hidden = index === depotIndex;
-    const room = CATALOG_ROOMS[index];
+    const room = CATALOG_CATEGORIES[index];
     if (!room || !changed) return;
     writeSaved(ROOM_KEY, room.id);
     groupsBox.replaceChildren(
@@ -214,18 +218,12 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
         return section;
       }),
     );
-    if (room.comingSoon) {
-      const soon = document.createElement('div');
-      soon.className = 'coming-soon';
-      soon.textContent = room.comingSoon;
-      groupsBox.appendChild(soon);
-    }
     shelf.scrollTo({ left: 0, top: 0 });
   };
-  /** La stanza da aprire per un preset: quella aperta se lo contiene, se no la prima che lo ha (-1 se nessuna). */
+  /** La categoria da aprire per un preset: quella aperta se lo contiene, se no quella che lo ha (-1 se nessuna). */
   const tabOf = (presetId: string | null) => {
-    if (CATALOG_ROOMS[openTab]?.presets.some((p) => p.id === presetId)) return openTab;
-    return CATALOG_ROOMS.findIndex((r) => r.presets.some((p) => p.id === presetId));
+    if (CATALOG_CATEGORIES[openTab]?.presets.some((p) => p.id === presetId)) return openTab;
+    return CATALOG_CATEGORIES.findIndex((r) => r.presets.some((p) => p.id === presetId));
   };
 
   const makeTab = (name: string, short: string, iconSvg: string, i: number) => {
@@ -240,7 +238,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     return t;
   };
 
-  for (const room of CATALOG_ROOMS) {
+  for (const room of CATALOG_CATEGORIES) {
     for (const preset of room.presets) {
       if (buttons.has(preset.id)) continue;
       const btn = makeItemButton(thumbnailer, preset.spec, preset.name);
@@ -252,7 +250,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
       buttons.set(preset.id, btn);
     }
   }
-  CATALOG_ROOMS.forEach((room, i) => makeTab(room.name, room.short, ROOM_ICONS[room.icon], i));
+  CATALOG_CATEGORIES.forEach((room, i) => makeTab(room.name, room.short, ROOM_ICONS[room.icon], i));
   const depotTab = makeTab('Deposito', 'Deposito', TOOL_ICONS.depot, depotIndex);
   depotTab.classList.add('depot-tab');
   depotTab.title = `Deposito: i mobili riposti - tasto ${DEPOT_KEY}`;
@@ -333,7 +331,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   // mobili (con il Deposito) oppure i colori. Lo aprono i pulsanti in fondo.
   type Drawer = 'shop' | 'depot' | 'colors' | null;
   let drawer: Drawer = null;
-  /** L'ultima stanza aperta (per tornarci da "Mobili" dopo il Deposito). */
+  /** L'ultima categoria aperta (per tornarci da "Mobili" dopo il Deposito). */
   let lastShopTab = openTab;
   const dock = document.createElement('div');
   dock.className = 'dock';
@@ -372,7 +370,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   function closeDrawer(): void {
     if (drawer) openDrawer(null);
   }
-  // Cambiando stanza dentro il cassetto, il pulsante giusto in fondo si accende.
+  // Cambiando categoria dentro il cassetto, il pulsante giusto in fondo si accende.
   tabButtons.forEach((t, i) =>
     t.addEventListener('click', () => {
       if (i !== depotIndex) lastShopTab = i;
@@ -395,8 +393,8 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   const nudgePad = createNudgePad(placement);
   const measureLabels = createMeasureLabels();
 
-  // Scorciatoie: 1-7 aprono una stanza e prendono la sua prima voce; premendo
-  // di nuovo lo stesso numero si passa alla voce dopo. L'8 fa lo stesso con
+  // Scorciatoie: 1-8 aprono una categoria e prendono la sua prima voce; premendo
+  // di nuovo lo stesso numero si passa alla voce dopo. Il 9 fa lo stesso con
   // il Deposito. P il pennello.
   let heldPreset: string | null = null;
   let heldStored: number | null = null;
@@ -404,8 +402,8 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   window.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const n = Number(event.key);
-    if (Number.isInteger(n) && n >= 1 && n <= CATALOG_ROOMS.length) {
-      const list = CATALOG_ROOMS[n - 1].presets;
+    if (Number.isInteger(n) && n >= 1 && n <= CATALOG_CATEGORIES.length) {
+      const list = CATALOG_CATEGORIES[n - 1].presets;
       const here = openTab === n - 1 ? list.findIndex((p) => p.id === heldPreset) : -1;
       showTab(n - 1);
       closeDrawer();
@@ -426,8 +424,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     wasEditing = !!state.editing;
     document.body.classList.toggle('has-tool', state.tool !== 'idle');
     toolbar.update(state);
-    // Preso un mobile dal catalogo (anche con un tasto), si apre la sua stanza
-    // (resta quella aperta, se lo contiene).
+    // Preso un mobile dal catalogo (anche con un tasto), si apre la sua categoria.
     if (state.presetId !== heldPreset) {
       heldPreset = state.presetId;
       const tab = tabOf(state.presetId);
@@ -612,7 +609,7 @@ function mouseHelpText(state: PlacementState): string {
       `<div class="title">${title}</div>`,
       row('Clic', 'posa'),
       state.canRepeat ? row('Shift+clic', 'posa e continua con un altro (o "Più copie")') : '',
-      row('R', state.held && isWallItem(state.held) ? 'passa sull\'altra parete' : 'ruota'),
+      row('R', state.held && isWallItem(state.held) ? 'passa sull\'altra parete' : 'ruota di 45°'),
       row('Colori', 'clic su un colore per tingerlo'),
       row('Frecce', 'sposta di 10 cm (anche coi pulsanti in basso a destra)'),
       row('Esc', state.moving ? 'annulla, torna dov\'era' : 'rimetti giù'),
@@ -631,7 +628,7 @@ function mouseHelpText(state: PlacementState): string {
     const name = findBase(state.selected.base)?.name ?? 'Mobile';
     return [
       `<div class="title">Mobile selezionato: ${name}</div>`,
-      row('R', isWallItem(state.selected) ? 'passa sull\'altra parete' : 'ruota'),
+      row('R', isWallItem(state.selected) ? 'passa sull\'altra parete' : 'ruota di 45°'),
       row('M', 'sposta'),
       row(`${MOD}+D`, 'duplica'),
       row('E', state.editing ? 'chiudi il pannello' : 'modifica parti, stile e colori'),
@@ -644,7 +641,7 @@ function mouseHelpText(state: PlacementState): string {
   }
   return [
     '<div class="title">Arreda la stanza</div>',
-    row(`1-${CATALOG_ROOMS.length}`, 'scegli una stanza; di nuovo: il mobile dopo'),
+    row(`1-${CATALOG_CATEGORIES.length}`, 'scegli una categoria; di nuovo: il mobile dopo'),
     row(String(DEPOT_KEY), 'il Deposito, i mobili riposti'),
     row('Clic', 'su un mobile per selezionarlo'),
     row('Colori', 'scegli un colore e dipingi mobili, pavimento e pareti'),
@@ -837,7 +834,7 @@ function createMeasureLabels(): { draw(labels: MeasureLabel[]): void } {
  * quindi cambia nome. Aggiorna l'etichetta (sotto l'icona) e il fumetto.
  */
 function setRotateLabel(btn: HTMLButtonElement, wall: boolean, key: string): void {
-  const label = wall ? 'Cambia parete' : 'Ruota';
+  const label = wall ? 'Cambia parete' : 'Ruota di 45°';
   const short = wall ? 'Parete' : 'Ruota';
   const span = btn.querySelector<HTMLSpanElement>('.act-label, .tool-label');
   if (span && span.textContent !== short) span.textContent = short;
@@ -868,7 +865,7 @@ function createToolbar(placement: Placement, toggleColors: () => void): { update
   brush.className = 'tool-btn tool-brush';
   brush.addEventListener('click', toggleColors);
   el.appendChild(brush);
-  const rotate = make(TOOL_ICONS.rotate, 'Ruota', 'Ruota (R)', placement.rotateHeld);
+  const rotate = make(TOOL_ICONS.rotate, 'Ruota', 'Ruota di 45° (R)', placement.rotateHeld);
   rotate.querySelector('span')!.classList.add('tool-label');
   const color = make(TOOL_ICONS.palette, 'Colore', 'Cambia colore', toggleColors, 'compact-only');
   const copies = make(TOOL_ICONS.copies, 'Più copie', 'Dopo la posa resta in mano un\'altra copia (o Shift+clic)', placement.toggleRepeat);

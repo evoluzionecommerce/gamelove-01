@@ -27,7 +27,7 @@ import { buildFurniture, furnitureBounds } from './furniture/builder';
 import { findPreset, presetForBase } from './furniture/presets';
 import { baseOf, cloneSpec, normalizeSpec, sameSpec, specKey } from './furniture/spec';
 import type { ColorSlotId, FurnitureSpec, StyleId } from './furniture/types';
-import { Grid, placedFootprint, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
+import { Grid, nextRotation, placedFootprint, rotationAngle, type Cell, type PlacedItem, type Rotation, type Surface } from './grid';
 import { paletteCss, type PaletteId } from './palette';
 import type { Room } from './room';
 import type { RoomDoc } from './roomDoc';
@@ -517,7 +517,7 @@ export function createPlacement(opts: {
     const { w, d } = placedFootprint(item.spec, item.rotation, item.origin);
     const group = buildFurniture(item.spec);
     group.position.copy(footprintCenter(item.origin, w, d));
-    group.rotation.y = (-Math.PI / 2) * item.rotation;
+    group.rotation.y = rotationAngle(item.rotation);
     group.userData.itemId = item.id;
     if (anim === 'pop') group.scale.setScalar(0.001);
     itemsGroup.add(group);
@@ -787,7 +787,7 @@ export function createPlacement(opts: {
     const mesh = meshes.get(item.id);
     const moved = grid.moveItem(item.id, { x: item.origin.x + dx, z: item.origin.z + dz }, item.rotation);
     if (!moved) {
-      if (mesh) anims.push({ kind: 'nope', object: mesh, elapsed: 0, angle: (-Math.PI / 2) * item.rotation });
+      if (mesh) anims.push({ kind: 'nope', object: mesh, elapsed: 0, angle: rotationAngle(item.rotation) });
       return;
     }
     if (mesh) {
@@ -839,7 +839,7 @@ export function createPlacement(opts: {
       const { cells } = placedFootprint(tool.spec, tool.rotation, origin);
       const valid = grid.canPlace(cells);
       target = { origin, cells, valid };
-      moveGhostTo(g, footprintCenter(origin, w, d), (-Math.PI / 2) * tool.rotation);
+      moveGhostTo(g, footprintCenter(origin, w, d), rotationAngle(tool.rotation));
       tintGhost(valid);
       showTiles(cells, valid ? COLORS.highlightFree : COLORS.highlightBusy, 0.6);
       canvas.style.cursor = valid ? 'pointer' : 'not-allowed';
@@ -959,7 +959,7 @@ export function createPlacement(opts: {
     // Se lì è occupato, si prova accanto (il posto libero più vicino su quella parete).
     const spot = isWallItem(item.spec) ? placementToSpot(item.origin, item.rotation) : null;
     const swaps = spot ? otherWallSpots(item.spec, spot).map(spotToPlacement) : null;
-    const rotation = swaps ? swaps[0].rotation : (((item.rotation + 1) % 4) as Rotation);
+    const rotation = swaps ? swaps[0].rotation : nextRotation(item.rotation);
     const old = placedFootprint(item.spec, item.rotation, item.origin);
     const next = placedFootprint(item.spec, rotation, { x: 0, z: 0 });
     // Si prova a girarlo intorno al suo centro; se non c'è spazio, tenendo
@@ -979,7 +979,7 @@ export function createPlacement(opts: {
       if (!moved) continue;
       if (mesh) {
         const to = footprintCenter(origin, next.w, next.d);
-        const toAngle = nearestAngle(mesh.rotation.y, (-Math.PI / 2) * rotation);
+        const toAngle = nearestAngle(mesh.rotation.y, rotationAngle(rotation));
         anims.push({ kind: 'slide', object: mesh, elapsed: 0, from: mesh.position.clone(), to, fromAngle: mesh.rotation.y, toAngle });
       }
       roomChanged();
@@ -987,7 +987,7 @@ export function createPlacement(opts: {
       emit();
       return;
     }
-    if (mesh) anims.push({ kind: 'nope', object: mesh, elapsed: 0, angle: (-Math.PI / 2) * item.rotation });
+    if (mesh) anims.push({ kind: 'nope', object: mesh, elapsed: 0, angle: rotationAngle(item.rotation) });
   }
 
   function moveSelected(): void {
@@ -1144,7 +1144,7 @@ export function createPlacement(opts: {
       refresh();
       return;
     }
-    const rotation = ((tool.rotation + 1) % 4) as Rotation;
+    const rotation = nextRotation(tool.rotation);
     if (holdOrigin) {
       const old = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
       const next = placedFootprint(tool.spec, rotation, { x: 0, z: 0 });

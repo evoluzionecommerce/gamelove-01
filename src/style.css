@@ -162,7 +162,7 @@ body {
   color: #c4ae96;
 }
 
-/* Catalogo dei mobili: una fila di stanze (primo livello) e sotto i gruppi della stanza aperta */
+/* Catalogo dei mobili: una fila di categorie (primo livello) e sotto i gruppi della categoria aperta */
 .catalog .shop {
   display: flex;
   flex-direction: column;
@@ -226,7 +226,7 @@ body {
   color: #c4ae96;
 }
 
-/* Le voci della stanza aperta, divise in gruppi col titoletto: scorrono di lato.
+/* Le voci della categoria aperta, divise in gruppi col titoletto: scorrono di lato.
    Sempre larghe almeno tre mobili, così la barra non "salta". */
 .catalog .shelf {
   display: flex;
@@ -273,17 +273,6 @@ body {
   gap: 8px;
 }
 
-.catalog .coming-soon {
-  display: flex;
-  align-items: center;
-  width: 150px;
-  padding: 8px 12px;
-  border: 2px dashed #f0e0cc;
-  border-radius: 16px;
-  font-size: 12px;
-  line-height: 1.35;
-  color: #a08c78;
-}
 
 .catalog .slot[hidden] {
   display: none;
@@ -1304,8 +1293,8 @@ body {
     display: none;
   }
 
-  /* Primo livello: le stanze come pulsanti grandi con l'icona, in griglia
-     (su un telefono largo 375px quattro per riga, in orizzontale tutte in fila).
+  /* Primo livello: le categorie come pulsanti grandi con l'icona, in griglia
+     (su un telefono largo 375px cinque per riga, in orizzontale tutte in fila).
      Restano ferme in alto; sotto scorre in giù la lista dei gruppi. */
   .catalog.open-shop {
     overflow: hidden;
@@ -1319,7 +1308,7 @@ body {
 
   .catalog .rooms {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
     gap: 5px;
     flex: 0 0 auto;
   }
@@ -1402,9 +1391,6 @@ body {
     letter-spacing: -0.01em;
   }
 
-  .catalog .coming-soon {
-    width: auto;
-  }
 
   .catalog .depot {
     max-width: none;
@@ -1585,9 +1571,6 @@ body {
     width: 86px;
   }
 
-  .catalog .coming-soon {
-    max-width: 260px;
-  }
 }
 
 /* ---------- Modo "Guarda" (prova): telecamera bassa con la prospettiva ---------- */

@@ -1,100 +1,114 @@
-// Il catalogo per stanze (scelta D8 in REGIA.md): due livelli, prima la stanza
-// poi il tipo. È SOLO un elenco di riferimenti alle voci di presets.ts (per
-// `id`): un mobile che serve in più stanze si scrive in ognuna, ma il mobile
-// è uno solo. L'ordine qui è l'ordine della barra; il tasto 1 apre la prima
-// stanza, il 2 la seconda...
-// Per aggiungere un mobile: la sua voce in presets.ts, poi il suo `id` nei
-// gruppi delle stanze dove serve.
+// Il catalogo per tipo di prodotto (scelta D8 in REGIA.md, rivista: come IKEA
+// e i feed dei negozi). Due livelli: prima la categoria (Sedute, Letti...),
+// poi i gruppi col titoletto. È SOLO un elenco di riferimenti alle voci di
+// presets.ts (per `id`) e ogni voce sta in UNA sola categoria. L'ordine qui è
+// l'ordine della barra; il tasto 1 apre la prima categoria, il 2 la seconda...
+// Per aggiungere un mobile: la sua voce in presets.ts, poi il suo `id` nel
+// gruppo giusto qui sotto.
 import { PRESETS, type Preset } from './presets';
 
-/** Le icone delle stanze (disegnate in ui.ts). */
-export type RoomIcon = 'soggiorno' | 'camera' | 'cucina' | 'bagno' | 'studio' | 'decorazioni' | 'casa';
+/** Le icone delle categorie (disegnate in ui.ts). */
+export type CategoryIcon = 'sedute' | 'letti' | 'tavoli' | 'contenitori' | 'luci' | 'decorazioni' | 'tv' | 'casa';
 
-interface RoomRow {
+interface CategoryRow {
   id: string;
   name: string;
   /** Nome corto per i pulsanti piccoli del telefono (se manca, `name`). */
   short?: string;
-  icon: RoomIcon;
-  /** Gruppi per tipo: titoletto e voci (id di presets.ts), nell'ordine della barra. */
+  icon: CategoryIcon;
+  /** Gruppi: titoletto e voci (id di presets.ts), nell'ordine della barra. */
   groups: { name: string; items: string[] }[];
-  /** Riga in fondo per le stanze che si riempiranno più avanti. */
-  comingSoon?: string;
+  /**
+   * Per i prodotti importati dai feed: le categorie Google Shopping
+   * (google_product_category, in inglese) che finiscono qui. Vince la più
+   * lunga che combacia con l'inizio del percorso, quindi
+   * "Furniture > Tables > Nightstands" va in Letti e non in Tavoli.
+   */
+  feed: string[];
 }
 
-const ROOM_ROWS: RoomRow[] = [
+const CATEGORY_ROWS: CategoryRow[] = [
   {
-    id: 'soggiorno',
-    name: 'Soggiorno',
-    icon: 'soggiorno',
+    id: 'sedute',
+    name: 'Sedute',
+    icon: 'sedute',
     groups: [
-      { name: 'Sedute', items: ['divano', 'poltrona', 'pouf', 'panca', 'sedia'] },
-      { name: 'Tavoli', items: ['tavolino', 'tavolo'] },
-      { name: 'Contenitori', items: ['libreria', 'cassettiera', 'armadio'] },
-      { name: 'TV e musica', items: ['tv', 'mobiletv', 'casse', 'radio'] },
-      { name: 'Luci e piante', items: ['lampada', 'pianta', 'tappeto'] },
+      { name: 'Divani e poltrone', items: ['divano', 'poltrona', 'pouf'] },
+      { name: 'Sedie e panche', items: ['sedia', 'panca', 'gaming'] },
     ],
+    feed: ['Furniture > Sofas', 'Furniture > Chairs', 'Furniture > Benches', 'Furniture > Ottomans', 'Furniture > Office Furniture > Office Chairs'],
   },
   {
-    id: 'camera',
-    name: 'Camera',
-    icon: 'camera',
-    groups: [
-      { name: 'Letti', items: ['letto', 'comodino'] },
-      { name: 'Contenitori', items: ['armadio', 'cassettiera', 'libreria'] },
-      { name: 'Sedute', items: ['poltrona', 'pouf', 'panca', 'sedia'] },
-      { name: 'Vestiti', items: ['appendiabiti', 'attaccapanni', 'specchio'] },
-      { name: 'Luci', items: ['lampada', 'applique', 'tappeto'] },
-    ],
+    id: 'letti',
+    name: 'Letti',
+    icon: 'letti',
+    groups: [{ name: 'Letti e comodini', items: ['letto', 'comodino'] }],
+    feed: ['Furniture > Beds & Accessories', 'Furniture > Tables > Nightstands'],
   },
   {
-    id: 'cucina',
-    name: 'Cucina',
-    icon: 'cucina',
-    groups: [{ name: 'Tavoli e sedie', items: ['tavolo', 'sedia', 'panca'] }],
-    comingSoon: 'Mobili della cucina ed elettrodomestici: in arrivo',
+    id: 'tavoli',
+    name: 'Tavoli e scrivanie',
+    short: 'Tavoli',
+    icon: 'tavoli',
+    groups: [
+      { name: 'Tavoli', items: ['tavolo', 'tavolino'] },
+      { name: 'Scrivanie', items: ['scrivania', 'pc'] },
+    ],
+    feed: ['Furniture > Tables', 'Furniture > Office Furniture > Desks'],
   },
   {
-    id: 'bagno',
-    name: 'Bagno',
-    icon: 'bagno',
+    id: 'contenitori',
+    name: 'Contenitori',
+    short: 'Contenit.',
+    icon: 'contenitori',
     groups: [
-      { name: 'Specchi e mensole', items: ['specchio', 'mensola', 'applique', 'pianta'] },
-      { name: 'Caldo', items: ['termosifone'] },
+      { name: 'Armadi e cassettiere', items: ['armadio', 'cassettiera', 'appendiabiti'] },
+      { name: 'Librerie e mobili TV', items: ['libreria', 'mobiletv'] },
+      { name: 'A parete', items: ['mensola', 'attaccapanni'] },
     ],
-    comingSoon: 'Sanitari, doccia, vasca e lavabo: in arrivo',
+    feed: ['Furniture > Cabinets & Storage', 'Furniture > Shelving', 'Furniture > Entertainment Centers & TV Stands'],
   },
   {
-    id: 'studio',
-    name: 'Studio e svago',
-    short: 'Studio',
-    icon: 'studio',
-    groups: [
-      { name: 'Scrivanie', items: ['pc', 'scrivania', 'sedia'] },
-      { name: 'Giochi', items: ['gaming', 'mobiletv', 'tv'] },
-      { name: 'Musica', items: ['strumento', 'radio', 'casse'] },
-      { name: 'Contenitori', items: ['libreria', 'cassettiera', 'mensola'] },
-    ],
+    id: 'luci',
+    name: 'Illuminazione',
+    short: 'Luci',
+    icon: 'luci',
+    groups: [{ name: 'Lampade', items: ['lampada', 'applique'] }],
+    feed: ['Home & Garden > Lighting', 'Home & Garden > Lamps'],
   },
   {
     id: 'decorazioni',
     name: 'Decorazioni',
+    short: 'Decori',
     icon: 'decorazioni',
     groups: [
-      { name: 'A terra', items: ['tappeto', 'pianta', 'lampada'] },
-      { name: 'A parete', items: ['quadro', 'specchio', 'applique', 'orologio', 'mensola'] },
+      { name: 'A terra', items: ['pianta', 'tappeto'] },
+      { name: 'A parete', items: ['quadro', 'specchio', 'orologio'] },
     ],
+    feed: ['Home & Garden > Decor', 'Home & Garden > Plants'],
+  },
+  {
+    id: 'tv',
+    name: 'TV e musica',
+    short: 'TV',
+    icon: 'tv',
+    groups: [
+      { name: 'TV e casse', items: ['tv', 'casse', 'radio'] },
+      { name: 'Strumenti musicali', items: ['strumento'] },
+    ],
+    feed: ['Electronics > Video', 'Electronics > Audio', 'Arts & Entertainment > Hobbies & Creative Arts > Musical Instruments'],
   },
   {
     id: 'casa',
-    name: 'Casa',
+    name: 'Casa e impianti',
+    short: 'Casa',
     icon: 'casa',
     groups: [
       { name: 'Porte e finestre', items: ['porta', 'finestra'] },
-      { name: 'Ingresso', items: ['appendiabiti', 'attaccapanni', 'panca'] },
-      { name: 'Impianti', items: ['split', 'termosifone', 'domotica'] },
+      { name: 'Impianti', items: ['termosifone', 'split', 'domotica'] },
       { name: 'Pulizie', items: ['robot'] },
     ],
+    feed: ['Hardware', 'Home & Garden > Household Appliances'],
   },
 ];
 
@@ -103,38 +117,59 @@ export interface CatalogGroup {
   presets: readonly Preset[];
 }
 
-export interface CatalogRoom {
+export interface CatalogCategory {
   id: string;
   name: string;
   short: string;
-  icon: RoomIcon;
+  icon: CategoryIcon;
   groups: readonly CatalogGroup[];
-  comingSoon?: string;
-  /** Tutte le voci della stanza, nell'ordine della barra (senza doppioni). */
+  /** Tutte le voci della categoria, nell'ordine della barra. */
   presets: readonly Preset[];
+  feed: readonly string[];
 }
 
 const BY_ID = new Map(PRESETS.map((p) => [p.id, p]));
 
-function toRoom(row: RoomRow): CatalogRoom {
+function toCategory(row: CategoryRow): CatalogCategory {
   const groups = row.groups.map((g) => ({
     name: g.name,
     presets: g.items.map((id) => {
       const preset = BY_ID.get(id);
-      if (!preset) throw new Error(`Catalogo, stanza "${row.id}": voce "${id}" sconosciuta`);
+      if (!preset) throw new Error(`Catalogo, categoria "${row.id}": voce "${id}" sconosciuta`);
       return preset;
     }),
   }));
   const all = groups.flatMap((g) => g.presets);
-  // Dentro una stanza una voce compare una volta sola (in un solo gruppo).
-  if (new Set(all).size !== all.length) throw new Error(`Catalogo, stanza "${row.id}": una voce è ripetuta`);
-  return { id: row.id, name: row.name, short: row.short ?? row.name, icon: row.icon, groups, comingSoon: row.comingSoon, presets: all };
+  return { id: row.id, name: row.name, short: row.short ?? row.name, icon: row.icon, groups, presets: all, feed: row.feed };
 }
 
-/** Le stanze del catalogo, nell'ordine della barra. */
-export const CATALOG_ROOMS: readonly CatalogRoom[] = ROOM_ROWS.map(toRoom);
+/** Le categorie del catalogo, nell'ordine della barra. */
+export const CATALOG_CATEGORIES: readonly CatalogCategory[] = CATEGORY_ROWS.map(toCategory);
 
-// Ogni voce deve stare in almeno una stanza: se ne manca una, meglio accorgersene subito.
+// Ogni voce sta in una e una sola categoria: se no, meglio accorgersene subito.
 for (const p of PRESETS) {
-  if (!CATALOG_ROOMS.some((r) => r.presets.includes(p))) throw new Error(`Preset "${p.id}": non è in nessuna stanza del catalogo`);
+  const n = CATALOG_CATEGORIES.reduce((sum, c) => sum + c.presets.filter((q) => q === p).length, 0);
+  if (n !== 1) throw new Error(`Preset "${p.id}": è in ${n} posti del catalogo, deve essere in uno solo`);
+}
+
+/**
+ * La categoria per un prodotto del feed, dalla sua google_product_category
+ * scritta per esteso (es. "Furniture > Sofas > Sectional Sofas"). Null se
+ * nessuna categoria la accoglie.
+ */
+export function categoryForFeed(path: string): CatalogCategory | null {
+  const norm = (s: string) => s.split('>').map((x) => x.trim().toLowerCase()).join(' > ');
+  const p = norm(path);
+  let best: CatalogCategory | null = null;
+  let bestLen = -1;
+  for (const c of CATALOG_CATEGORIES) {
+    for (const f of c.feed) {
+      const q = norm(f);
+      if ((p === q || p.startsWith(q + ' > ')) && q.length > bestLen) {
+        best = c;
+        bestLen = q.length;
+      }
+    }
+  }
+  return best;
 }
