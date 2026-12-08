@@ -1,7 +1,7 @@
 // Il "palco": renderer, telecamera isometrica e luci. Quanto si vede della
 // stanza (misura della finestra, zoom, spostamento) lo decide `view.ts`.
 import * as THREE from 'three';
-import { COLORS, ROOM_UNITS } from './constants';
+import { COLORS } from './constants';
 import { BUDGET } from './budget';
 
 /**
@@ -20,8 +20,9 @@ export interface Stage {
 export function createStage(container: HTMLElement): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, BUDGET.maxPixelRatio));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Niente ombre proiettate (scelta di Alessio, 2026-12-08): sotto ogni mobile
+  // c'è solo un velo d'ombra leggero e sfumato (kit.ts). Più pulito e più leggero.
+  renderer.shadowMap.enabled = false;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -46,25 +47,9 @@ function addLights(scene: THREE.Scene): void {
   scene.add(new THREE.HemisphereLight(COLORS.skyLight, COLORS.groundLight, 1.55));
 
   // Luce calda tipo "sole del pomeriggio" che entra dal lato aperto della
-  // stanza: fa ombre morbide (bordi sfumati) sul pavimento e sulle pareti.
+  // stanza: dà il chiaroscuro ai lati dei mobili (niente ombre proiettate).
   const sun = new THREE.DirectionalLight(COLORS.sunLight, 2.3);
-  // Un po' di lato (non alle spalle della telecamera), così le ombre si vedono accanto ai mobili.
   sun.position.set(7, 9, 2.5);
-  sun.castShadow = true;
-  const mapSize = LIGHT_MODE ? 1024 : 2048;
-  sun.shadow.mapSize.set(mapSize, mapSize);
-  sun.shadow.radius = LIGHT_MODE ? 4 : 6; // sfumatura dei bordi dell'ombra
-  sun.shadow.blurSamples = LIGHT_MODE ? 8 : 16;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.02;
-  // La "scatola" dell'ombra abbraccia solo la stanza: ombre più nitide e dettagliate.
-  const s = ROOM_UNITS * 0.78;
-  sun.shadow.camera.left = -s;
-  sun.shadow.camera.right = s;
-  sun.shadow.camera.top = s;
-  sun.shadow.camera.bottom = -s;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 30;
   scene.add(sun);
 
   // Una luce di riempimento leggera da sinistra, così il lato in ombra dei mobili non diventa grigio.

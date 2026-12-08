@@ -19,7 +19,7 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 - `src/main.ts` — avvio: collega stanza, interazione, interfaccia, salvataggio; ciclo di disegno
 - `src/constants.ts` — griglia fine (1 cella = 10 cm, 1 modulo = 1 unità = 80 cm: scelta C6), misure, colori "tecnici" (sfondo, luci, evidenziazioni), `cellToWorld` / `worldToCell`
 - `src/palette.ts` — tavolozza unica dei 12 colori; tonalità derivate (`tonesOf`) e neutri fissi (`NEUTRALS`)
-- `src/scene.ts` — renderer, camera isometrica, luci e ombre (più leggere su telefoni e tablet: `LIGHT_MODE`)
+- `src/scene.ts` — renderer, camera isometrica, luci (niente ombre proiettate: solo i veli d'ombra sotto i mobili)
 - `src/redraw.ts` — disegnare solo quando serve: confronta la scena con il fotogramma prima e ridisegna (e ricalcola l'ombra) solo se è cambiato qualcosa; nessuno deve chiedere il ridisegno
 - `src/perf.ts` — contatore nascosto delle prestazioni, si accende con `?prova` nel link
 - `src/budget.ts` — tutti i limiti di leggerezza (fps, nitidezza, pezzi e triangoli per mobile, stanza di prova); `src/quality.ts` — tetto di fps e nitidezza che si adatta
@@ -61,11 +61,11 @@ Il gioco deve restare leggero e fluido su un iPhone. I numeri stanno tutti in `s
 - **Da fermo non si disegna.** Il ciclo ridisegna solo se la scena cambia (`redraw.ts`), al massimo 60 volte al secondo (`quality.ts`). Niente animazioni che girano da sole quando nessuno tocca: se un giorno servono (es. giorno-notte), devono fermarsi da sole.
 - **Ogni mobile ha un budget**: al massimo 30 pezzi (dopo l'unione per colore) e 20.000 triangoli nella sua variante più pesante. La stanza di prova (40 mobili) sta sotto i 1.000 comandi di disegno e i 300.000 triangoli. `npm run build` si ferma se un mobile nuovo li supera: si alleggerisce il mobile, non si alza il budget senza l'ok di Alessio.
 - **Pezzi**: un colore = un materiale condiviso nel mobile (`Kit.material`), così `mergeParts` li unisce. Un materiale tutto suo (vetri, pezzi che brillano) solo se serve davvero. Per i dettagli piccoli bastano pochi lati (cilindri da 6-10, sfere da 6-8).
-- **Niente luci vere in più** oltre a quelle di `scene.ts`: la luce delle lampade e delle finestre è finta (pezzi che brillano, chiazze trasparenti). Una sola ombra, quella del sole.
+- **Niente luci vere in più** oltre a quelle di `scene.ts`: la luce delle lampade e delle finestre è finta (pezzi che brillano, chiazze trasparenti). Niente ombre proiettate: sotto ogni mobile solo il velo d'ombra sfumato (`kit.shadow`).
 - **Immagini** (es. foto dei prodotti dai feed): al massimo 512 pixel per lato, e la stessa immagine si carica una volta sola.
 - **Nitidezza**: al massimo 2x; se i disegni scendono sotto 45 fps cala da sola (`quality.ts`).
 - **Prima di chiudere una fase**: `npm run budget`, poi una prova con `?prova` nel link (fps mentre si trascina un mobile in una stanza ben arredata, comandi, pezzi). Sull'iPhone di Alessio si legge dallo screenshot.
 
 ## Come lavorare con Alessio
 - Spiegazioni in italiano semplice, niente gergo non spiegato, niente emoji nelle tabelle.
-- Commit solo dopo il suo ok.
+- Commit e pubblicazione su `main` senza chiedere, quando `npm run build` passa e le prove vanno (indicazione di Alessio, 2026-12-08).

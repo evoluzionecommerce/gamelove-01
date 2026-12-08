@@ -14,7 +14,7 @@ import { BUDGET } from '../src/budget';
 interface Weight {
   meshes: number;
   triangles: number;
-  /** Comandi di disegno: uno per pezzo visibile, più uno per l'ombra se la fa. */
+  /** Comandi di disegno: uno per pezzo visibile (le ombre proiettate sono spente). */
   calls: number;
 }
 
@@ -25,7 +25,7 @@ function weigh(root: THREE.Object3D): Weight {
     const g = o.geometry as THREE.BufferGeometry;
     w.meshes++;
     w.triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
-    w.calls += o.castShadow ? 2 : 1;
+    w.calls += 1;
   });
   return w;
 }

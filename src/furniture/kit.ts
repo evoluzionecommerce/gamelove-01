@@ -298,12 +298,12 @@ function getGlowTexture(): THREE.CanvasTexture {
 }
 
 function contactShadow(width: number, depth: number): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(width * 1.15, depth * 1.15);
+  const geo = new THREE.PlaneGeometry(width * 1.2, depth * 1.2);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({
     map: getShadowTexture(),
     transparent: true,
-    opacity: 0.32,
+    opacity: 0.45,
     depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);
