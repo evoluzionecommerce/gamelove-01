@@ -19,6 +19,8 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 - `src/constants.ts` — griglia fine (1 cella = 10 cm, 1 modulo = 1 unità = 80 cm: scelta C6), misure, colori "tecnici" (sfondo, luci, evidenziazioni), `cellToWorld` / `worldToCell`
 - `src/palette.ts` — tavolozza unica dei 12 colori; tonalità derivate (`tonesOf`) e neutri fissi (`NEUTRALS`)
 - `src/scene.ts` — renderer, camera isometrica, luci e ombre (più leggere su telefoni e tablet: `LIGHT_MODE`)
+- `src/redraw.ts` — disegnare solo quando serve: confronta la scena con il fotogramma prima e ridisegna (e ricalcola l'ombra) solo se è cambiato qualcosa; nessuno deve chiedere il ridisegno
+- `src/perf.ts` — contatore nascosto delle prestazioni, si accende con `?prova` nel link
 - `src/view.ts` — la vista: la stanza entra sempre intera nello spazio libero (`setInsets`), zoom, spostamento, centratura
 - `src/room.ts` — pavimento, griglia, pareti, battiscopa e bordo superiore
 - `src/furniture/` — costruttore modulare dei mobili:

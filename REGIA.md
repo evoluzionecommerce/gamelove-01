@@ -37,7 +37,7 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 | # | Scelta | Opzioni | Consiglio PM | Stato |
 |---|--------|---------|--------------|-------|
 | B1 | Tipo di esperienza | Sandbox libero (arredi come vuoi) / Obiettivi (richieste di clienti, budget, punteggio) / Misto | Partire sandbox, aggiungere obiettivi dopo se ci diverte | DECISA |
-| B2 | Quante stanze | Una stanza / Più stanze / Casa intera | Una stanza, dimensione modificabile | PROPOSTA |
+| B2 | Quante stanze | Una stanza / Più stanze / Casa intera | Una stanza, dimensione modificabile: il gioco resta un arredatore di **una stanza** (la casa intera è troppo impegnativa) | DECISA |
 | B3 | Progressione | Tutto sbloccato / Si sbloccano oggetti | Tutto sbloccato all'inizio | PROPOSTA |
 
 ### C. Griglia e oggetti
@@ -331,3 +331,7 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - Verificato con Playwright: desktop 1280x800, iPhone 13 in verticale e in orizzontale, iPad (frecce, posa, distanze, porta che cambia parete, conversione di una stanza versione 4), console senza errori, `npm run build` pulito.
   - Cosa resta: provare sull'iPhone di Alessio; la stanza 640 cm non è divisibile per 50, quindi l'ultima striscia vicino ai bordi aperti è da 40 cm; in "Guarda" restano visibili le linee tratteggiate se un mobile è selezionato.
 - **PROSSIMO PASSO: 5p — mobili su misura** (larghezza e profondità in cm con − e +, prima letto, tavolo, divano, armadio, libreria), dopo il giudizio di Alessio sulla 5o dal telefono.
+- 2026-12-08 — **Alleggerimento (prestazioni).** Misura: ogni mobile è in media ~20 pezzi 3D e ogni pezzo si disegna 2 volte (immagine e ombra): 25 mobili piccoli = ~540 comandi a fotogramma, 49 = ~1.030; il gioco ridisegnava 60 volte al secondo anche da fermo. Fatto:
+  - `src/redraw.ts`: si ridisegna solo se nella scena è cambiato qualcosa (pezzi, colori, telecamera, misura); l'ombra si ricalcola solo se si muove o cambia un pezzo che fa ombra. Nessun altro file deve avvisare: se ne accorge da solo. Da fermo: 0 comandi (prima ~5.700 al secondo).
+  - `src/perf.ts`: contatore nascosto, si accende con `?prova` nel link (fps mentre si tocca, comandi, pezzi, triangoli, ombre al secondo).
+  - Prossimo passo possibile: unire i pezzi di un mobile fermo in un blocco per colore (circa 3 volte meno comandi). Decisione B2: una sola stanza.

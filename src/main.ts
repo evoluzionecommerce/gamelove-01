@@ -11,11 +11,14 @@ import { confirmDialog, createMemoryBar, createUI } from './ui';
 import { emptyRoomDoc, isPristine } from './roomDoc';
 import { History } from './history';
 import { createAutosave, loadRoom } from './storage';
+import { createRedrawGate } from './redraw';
+import { createPerfMeter, PERF_ON } from './perf';
 
 const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) throw new Error('Manca il contenitore #app in index.html');
 
 const { renderer, scene, camera } = createStage(container);
+const redraw = createRedrawGate(renderer, scene);
 // Quanto si vede della stanza: entra sempre intera, poi zoom e spostamento coi gesti.
 const view = createView(camera, container);
 
@@ -48,6 +51,7 @@ const ui = createUI(placement, renderer.domElement);
 // Lo spazio libero per la stanza: lo schermo meno le barre dell'interfaccia.
 ui.onLayout(() => view.setInsets(ui.insets()));
 const onResize = () => {
+  redraw.invalidate(); // cambiare misura svuota il disegno: va rifatto
   renderer.setSize(container.clientWidth, container.clientHeight);
   view.resize();
   view.setInsets(ui.insets());
@@ -155,20 +159,31 @@ function followEditing(): void {
   focusKey = key;
 }
 
-// Ciclo di disegno: aggiorna le animazioni e ridisegna la scena a ogni fotogramma.
+// Ciclo di disegno: aggiorna le animazioni a ogni fotogramma, ma ridisegna la
+// scena solo se qualcosa è cambiato (redraw.ts): da fermo il telefono riposa.
 const timer = new THREE.Timer();
+const perf = PERF_ON ? createPerfMeter(renderer, scene) : null;
+function draw(cam: THREE.Camera): void {
+  if (!redraw.check(cam)) return;
+  const shadow = renderer.shadowMap.needsUpdate;
+  const start = performance.now();
+  renderer.render(scene, cam);
+  perf?.drawn(performance.now() - start, shadow);
+}
 renderer.setAnimationLoop((time) => {
   timer.update(time);
   const dt = timer.getDelta();
   if (look.active) {
     look.update(dt);
     placement.update(dt);
-    renderer.render(scene, look.camera);
+    draw(look.camera);
     return;
   }
   followEditing();
   view.update(dt);
   placement.update(dt);
-  renderer.render(scene, camera);
+  draw(camera);
   ui.frame();
 });
+// Tornando sulla pagina (cambio di app sul telefono) si ridisegna comunque.
+document.addEventListener('visibilitychange', () => redraw.invalidate());
