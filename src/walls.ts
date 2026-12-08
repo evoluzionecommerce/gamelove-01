@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { CELL_SIZE, GRID_SIZE, ROOM_HALF, WALL_HEIGHT } from './constants';
 import { findBase } from './furniture/bases';
-import { footprintOf } from './furniture/spec';
+import { cellFootprint } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
 import type { Cell, Rotation } from './grid';
 
@@ -58,7 +58,7 @@ export function wallSideOf(rotation: Rotation): WallSide | null {
 
 /** Quante celle di muro occupa (la larghezza scelta). */
 function lengthOf(spec: FurnitureSpec): number {
-  return footprintOf(spec).width;
+  return cellFootprint(spec).width;
 }
 
 /** Da posto sulla parete a "cella d'origine + rotazione", come per ogni mobile. */
@@ -119,7 +119,12 @@ export function wallCells(spec: FurnitureSpec, rotation: Rotation, floorCells: C
   const rules = findBase(spec.base)?.wall;
   if (!side || !rules) return [];
   const bands = rules.bands === undefined ? WALL_BANDS : typeof rules.bands === 'function' ? rules.bands(spec.options) : rules.bands;
-  const wall = floorCells.flatMap((c) => bands.map((band) => ({ x: c.x, z: c.z, wall: side, band })));
+  // Il muro tocca solo la prima fila di celle (quella contro la parete): l'impronta
+  // è profonda un modulo (8 celle), ma sul muro conta solo la sua lunghezza.
+  const across = (c: Cell) => (side === 'right' ? c.z : c.x);
+  const onWall = floorCells.filter((c) => across(c) === 0);
+  const wall = onWall.flatMap((c) => bands.map((band) => ({ x: c.x, z: c.z, wall: side, band })));
+  if (wall.length === 0) return []; // non è contro il muro: non si posa
   const blocks = typeof rules.blocksFloor === 'function' ? rules.blocksFloor(spec.options) : rules.blocksFloor;
   return blocks ? [...wall, ...floorCells] : wall;
 }

@@ -16,7 +16,7 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 
 ## Struttura
 - `src/main.ts` — avvio: collega stanza, interazione, interfaccia, salvataggio; ciclo di disegno
-- `src/constants.ts` — griglia, misure, colori "tecnici" (sfondo, luci, evidenziazioni), `cellToWorld` / `worldToCell`
+- `src/constants.ts` — griglia fine (1 cella = 10 cm, 1 modulo = 1 unità = 80 cm: scelta C6), misure, colori "tecnici" (sfondo, luci, evidenziazioni), `cellToWorld` / `worldToCell`
 - `src/palette.ts` — tavolozza unica dei 12 colori; tonalità derivate (`tonesOf`) e neutri fissi (`NEUTRALS`)
 - `src/scene.ts` — renderer, camera isometrica, luci e ombre (più leggere su telefoni e tablet: `LIGHT_MODE`)
 - `src/view.ts` — la vista: la stanza entra sempre intera nello spazio libero (`setInsets`), zoom, spostamento, centratura
@@ -36,7 +36,7 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 - `src/grid.ts` — stato della griglia (solo dati): mobili posati (descrizione, posizione, rotazione, celle anche a L o di muro), colori di pavimento e pareti, Deposito (mobili riposti)
 - `src/placement.ts` — dito, mouse e tastiera (gesti in `Gesture`: tocco, trascinamento, due dita; rotella e tasto centrale per la vista): cursore libero con selezione (ruota, sposta, duplica, modifica, riponi, elimina), mobile in mano (catalogo, Deposito, spostato, copia), pennello, animazioni; `selectionAnchor` per la barra di icone; toccare la cella di un mobile lo prende anche se si manca il disegno (oggetti piccoli come il robot)
 - `src/ui.ts` — barra del catalogo a due livelli: le stanze (tasti 1-7, con l'icona; il Deposito è il tasto 8) e dentro i gruppi col titoletto (di lato su desktop, in giù nel cassetto del telefono); ricorda l'ultima stanza aperta. Poi i colori, barra di icone del mobile selezionato, barra degli strumenti (mobile in mano, pennello), pannello "Modifica", istruzioni, barra della memoria (con Centra e zoom), finestrella di conferma. Su schermo stretto (`COMPACT_MEDIA`, stessa regola del CSS) barra in fondo con cassetti dal basso; `insets()` dice alla vista quanto spazio occupano le barre
-- `src/roomDoc.ts` — il "documento stanza" salvato (versione 4: scelte dei mobili posati e Deposito), il suo controllo e la conversione dalle versioni 1-3
+- `src/roomDoc.ts` — il "documento stanza" salvato (versione 5: scelte dei mobili posati e Deposito, posizioni in celle da 10 cm), il suo controllo e la conversione dalle versioni 1-4
 - `src/storage.ts` — lettura e scrittura nel browser
 - `src/history.ts` — annulla/ripeti
 

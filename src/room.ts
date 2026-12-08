@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   CELL_SIZE,
   FLOOR_THICKNESS,
+  GRID_LINE_EVERY,
   GRID_SIZE,
   ROOM_HALF,
   WALL_HEIGHT,
@@ -104,7 +105,9 @@ function createFloor(): { mesh: THREE.Mesh; top: THREE.MeshStandardMaterial; sid
 function createGridLines(): THREE.LineSegments {
   const points: THREE.Vector3[] = [];
   const y = 0.002; // appena sopra il pavimento, per non "sfarfallare"
-  for (let i = 0; i <= GRID_SIZE; i++) {
+  // Una riga ogni 50 cm, contando dall'angolo delle pareti (le celle da 10 cm
+  // sono troppo fitte per disegnarle tutte: si vedono sotto il mobile in mano).
+  for (let i = 0; i <= GRID_SIZE; i += GRID_LINE_EVERY) {
     const p = i * CELL_SIZE - ROOM_HALF;
     points.push(new THREE.Vector3(p, y, -ROOM_HALF), new THREE.Vector3(p, y, ROOM_HALF));
     points.push(new THREE.Vector3(-ROOM_HALF, y, p), new THREE.Vector3(ROOM_HALF, y, p));

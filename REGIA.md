@@ -49,6 +49,7 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 | C3 | Rotazione | No / 4 direzioni | 4 direzioni (tasto R) | PROPOSTA |
 | C4 | Oggetti a parete | No / Sì (quadri, mensole, finestre) | Sì, ma in una fase successiva | PROPOSTA |
 | C5 | Oggetti sopra oggetti | No / Sì (lampada sul tavolo) | Sì, in fase successiva | PROPOSTA |
+| C6 | Misure | Celle intere ("da gioco") / Etichette in cm / Griglia fine da 10 cm / Posizione libera senza griglia | **Griglia fine da 10 cm** (ibrida): lo stile cartoon resta, una "cella grande" del modello vale 80 cm (muro alto 240 cm), i mobili si spostano a passi di 10 cm e, dopo, si misurano in cm con i pulsanti − e + | DECISA |
 
 ### D. Personalizzazione
 
@@ -107,6 +108,8 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 | 5l | Bagno (filone Costruttore) | Sanitari attaccati al muro, doccia nell'angolo, vasca, lavabo e mobile bagno, lavatrice, portasciugamani |
 | 5m | Strati (filone Costruttore) | Oggetti appoggiati sopra altri mobili come oggetti a sé (vaso sul tavolo, lampada sul comodino, portatile, smartphone, tablet, altoparlante smart) |
 | 5n | Finiture (filone Costruttore) | Più stili, materiali di pavimento e pareti (legno, piastrelle) |
+| 5o | Misure in cm, passo 1 | Griglia fine da 10 cm: i mobili si spostano a scatti di 10 cm (dito e frecce), righe ogni 50 cm sul pavimento, distanze dai muri in cm mentre si sposta, salvataggi vecchi convertiti |
+| 5p | Misure in cm, passo 2 | Mobili su misura: larghezza e profondità in cm con − e + (passi di 10 cm, minimo e massimo per mobile), prima letto, tavolo, divano, armadio, libreria; poi la stanza a misura |
 | 6 | Rifinitura | Suoni, animazioni, menu, schermata iniziale |
 | 7 | Extra | Quadri e mensole a parete, giorno-notte (la lampada e la finestra fanno luce davvero) |
 
@@ -316,4 +319,15 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - **Codice**: nuovo `src/look.ts` (seconda telecamera, `OrbitControls` di Three.js su un velo sopra il disegno, così il modo Costruisci non riceve i gesti); `main.ts` disegna con la telecamera di Guarda quando è attiva; `ui.ts` pulsante nella barra della memoria; `style.css` sezione "Modo Guarda".
   - Verificato nel pannello browser solo con comandi sulla pagina (entrata, uscita, Esc, console pulita, build ok): il pannello era nascosto e non si potevano fare screenshot. Da giudicare sull'iPhone di Alessio.
   - Se convince: fase vera con pareti che si abbassano (per girare tutto intorno), luce più ricca, e poi forse "Passeggia" ad altezza d'occhi.
-- **PROSSIMO PASSO: decide la regia** (giudizio sulla prova Guarda, poi 5k Cucina). La 5f resta aperta per i fix dal telefono.
+- 2026-12-08 — **Regia: misure in cm (scelta C6 decisa).** Alessio vuole poter dare a ogni mobile le sue misure in centimetri. Scelta la via ibrida: lo stile cartoon resta, la griglia diventa fine (10 cm). Due fasi: **5o** (griglia fine e spostamento a 10 cm) e **5p** (mobili su misura con − e +).
+- 2026-12-08 — **Fase 5o COMPLETATA (da provare sull'iPhone) — Griglia fine da 10 cm.**
+  - **La scala**: 1 unità del mondo = 1 modulo = 80 cm (il letto matrimoniale è 160x240, il muro è alto 240 cm, la stanza è 640x640). I modelli non cambiano: si disegnano ancora in moduli.
+  - **La griglia**: una cella = 10 cm, 64x64 celle. Sul pavimento una riga ogni 50 cm (contando dall'angolo delle pareti); sotto il mobile in mano o selezionato si vedono le righe da 10 cm.
+  - **Spostare di 10 cm**: trascinando, il mobile scatta di 10 cm. In più quattro frecce in basso a destra (in diagonale, come gli assi del pavimento) spostano di 10 cm il mobile in mano o selezionato; tenendo premuto si continua. Porte, finestre e cose appese si spostano solo lungo il loro muro (le altre due frecce sono spente). Su desktop anche le frecce della tastiera.
+  - **Distanze in cm**: mentre tieni in mano o selezioni un mobile, linee tratteggiate e scritte dicono quanto dista dai due muri e dai due bordi aperti della stanza; per le cose a parete, dall'angolo e dalla fine del muro.
+  - **Catalogo**: sotto ogni voce la misura in cm (es. Divano 240x80, TV 160 cm).
+  - **Salvataggio**: documento stanza versione 5 (posizioni in celle da 10 cm); le stanze delle versioni 1-4 si aprono con i mobili dov'erano (posizione per 8).
+  - **Codice**: `constants.ts` (`MODULE_CM`, `CELL_CM`, `SUB`, `ROOM_UNITS`, `GRID_LINE_EVERY`, `cellsToCm`; `GRID_SIZE` ora in celle da 10 cm); `furniture/spec.ts` `cellFootprint` (impronta in celle, ricordata); `walls.ts` (le celle di muro solo dalla prima fila); `placement.ts` (riquadri uniti in rettangoli, griglia fine, distanze, `nudge`, `measures`, ricerca del posto libero dal più vicino); `ui.ts` (`createNudgePad`, `createMeasureLabels`, misure in cm nel catalogo, aiuto); `room.ts` (righe ogni 50 cm); `roomDoc.ts` (versione 5).
+  - Verificato con Playwright: desktop 1280x800, iPhone 13 in verticale e in orizzontale, iPad (frecce, posa, distanze, porta che cambia parete, conversione di una stanza versione 4), console senza errori, `npm run build` pulito.
+  - Cosa resta: provare sull'iPhone di Alessio; la stanza 640 cm non è divisibile per 50, quindi l'ultima striscia vicino ai bordi aperti è da 40 cm; in "Guarda" restano visibili le linee tratteggiate se un mobile è selezionato.
+- **PROSSIMO PASSO: 5p — mobili su misura** (larghezza e profondità in cm con − e +, prima letto, tavolo, divano, armadio, libreria), dopo il giudizio di Alessio sulla 5o dal telefono.

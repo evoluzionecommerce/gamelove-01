@@ -3,7 +3,7 @@
 // Contiene SOLO ciò che serve a ricostruire la stanza: i mobili (com'è fatto
 // ciascuno, posizione e rotazione), i colori di pavimento e pareti e la misura
 // della griglia. Niente geometria, niente stato "di passaggio" (es. il mobile in mano).
-import { DEFAULT_ROOM_COLORS, GRID_SIZE } from './constants';
+import { DEFAULT_ROOM_COLORS, GRID_SIZE, SUB } from './constants';
 import type { RoomColors, Rotation, Surface } from './grid';
 import { isPaletteId, type PaletteId } from './palette';
 import { normalizeSpec } from './furniture/spec';
@@ -22,8 +22,12 @@ import type { FurnitureSpec } from './furniture/types';
  * - Versione 4 (Fase 5d): in più il Deposito (`storage`), i mobili riposti
  *   con tutte le loro scelte. Le stanze delle versioni 1-3 partono con il
  *   Deposito vuoto.
+ * - Versione 5 (Fase 5o): la griglia è fine, una cella = 10 cm (un modulo da
+ *   80 cm = 8 celle: vedi constants.ts). Stessa forma della 4, ma x, z e
+ *   `gridSize` sono in celle da 10 cm. Le stanze delle versioni 1-4 si
+ *   convertono moltiplicando la posizione per 8 (ogni mobile resta dov'era).
  */
-export const ROOM_DOC_VERSION = 4;
+export const ROOM_DOC_VERSION = 5;
 
 /** Un mobile nel documento: com'è fatto, più dove sta. */
 export interface RoomDocItem extends FurnitureSpec {
@@ -130,10 +134,12 @@ function specFromV2(raw: Record<string, unknown>): FurnitureSpec | null {
 export function parseRoomDoc(data: unknown): RoomDoc | null {
   if (!isObject(data)) return null;
   const version = data.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== ROOM_DOC_VERSION) return null;
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== ROOM_DOC_VERSION) return null;
   const readSpec = version === 1 ? specFromV1 : specFromV2;
   const upgrade = version >= 3 ? (spec: FurnitureSpec) => spec : upgradeSimpleBase;
-  const gridSize = isWholeNumber(data.gridSize) && data.gridSize > 0 ? data.gridSize : GRID_SIZE;
+  // Prima della versione 5 la posizione era in moduli da 80 cm: ora in celle da 10 cm.
+  const scale = version === ROOM_DOC_VERSION ? 1 : SUB;
+  const gridSize = isWholeNumber(data.gridSize) && data.gridSize > 0 ? data.gridSize * scale : GRID_SIZE;
 
   const colors: RoomColors = { ...DEFAULT_ROOM_COLORS };
   if (isObject(data.colors)) {
@@ -153,13 +159,13 @@ export function parseRoomDoc(data: unknown): RoomDoc | null {
       const read = readSpec(raw);
       const spec = read && normalizeSpec(upgrade(read));
       if (!spec) continue;
-      items.push({ ...spec, x, z, rotation });
+      items.push({ ...spec, x: x * scale, z: z * scale, rotation });
     }
   }
 
   // Il Deposito esiste dalla versione 4: prima si parte vuoti.
   const storage: FurnitureSpec[] = [];
-  if (version === ROOM_DOC_VERSION && Array.isArray(data.storage)) {
+  if (version >= 4 && Array.isArray(data.storage)) {
     for (const raw of data.storage) {
       if (!isObject(raw)) continue;
       const read = specFromV2(raw);

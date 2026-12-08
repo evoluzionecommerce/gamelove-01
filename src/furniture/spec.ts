@@ -2,6 +2,7 @@
 // ogni base: controllo delle scelte, compatibilità tra opzioni, impronta sulla
 // griglia (anche ruotata) e una "firma" per riconoscere due mobili uguali.
 // Niente disegno qui: la grafica sta in builder.ts.
+import { SUB } from '../constants';
 import { isPaletteId } from '../palette';
 import { findBase } from './bases';
 import { isStyleId } from './styles';
@@ -52,9 +53,38 @@ export function baseOf(spec: FurnitureSpec): BaseDef {
   return base;
 }
 
-/** Impronta della base con queste scelte, prima della rotazione. */
+/**
+ * Impronta della base con queste scelte, prima della rotazione, in MODULI
+ * (1 modulo = 80 cm = 1 unità del mondo): è la misura con cui le basi si
+ * disegnano. Per la griglia serve `cellFootprint`.
+ */
 export function footprintOf(spec: FurnitureSpec): Footprint {
   return baseOf(spec).footprint(spec.options);
+}
+
+const cellCache = new Map<string, Footprint>();
+
+/**
+ * La stessa impronta in CELLE della griglia (10 cm): ogni modulo diventa un
+ * quadrato di SUB x SUB celle (vedi constants.ts). Si ricorda il risultato,
+ * perché la ricerca di un posto libero la chiede molte volte.
+ */
+export function cellFootprint(spec: FurnitureSpec): Footprint {
+  const key = `${spec.base}|${Object.keys(spec.options)
+    .sort()
+    .map((k) => `${k}=${spec.options[k]}`)
+    .join(',')}`;
+  let fp = cellCache.get(key);
+  if (!fp) {
+    const m = footprintOf(spec);
+    const cells: { x: number; z: number }[] = [];
+    for (const c of m.cells) {
+      for (let dx = 0; dx < SUB; dx++) for (let dz = 0; dz < SUB; dz++) cells.push({ x: c.x * SUB + dx, z: c.z * SUB + dz });
+    }
+    fp = { width: m.width * SUB, depth: m.depth * SUB, cells };
+    cellCache.set(key, fp);
+  }
+  return fp;
 }
 
 /**

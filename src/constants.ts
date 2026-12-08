@@ -2,17 +2,39 @@
 // I colori di mobili, pavimento e pareti NON stanno qui: stanno nella
 // tavolozza unica in `palette.ts`.
 // Tutto ciò che "si regola" sta qui, così il resto del codice resta pulito.
-
-/** Numero di celle per lato (la stanza è GRID_SIZE x GRID_SIZE). */
 import type { RoomColors } from './grid';
 
-export const GRID_SIZE = 8;
+// ---------- Misure in centimetri (scelta C6 in REGIA.md) ----------
+// Il mondo 3D si misura in "moduli": 1 unità = 1 modulo = 80 cm. I mobili si
+// disegnano in moduli (un letto matrimoniale è largo 2 moduli = 160 cm, il
+// muro è alto 3 moduli = 240 cm). La griglia invece è fine: una cella = 10 cm,
+// quindi un modulo = 8 celle, e i mobili si spostano a passi di 10 cm.
 
-/** Lato di una cella in unità del mondo 3D (1 unità = 1 cella). */
-export const CELL_SIZE = 1;
+/** Centimetri in un modulo (1 unità del mondo 3D). */
+export const MODULE_CM = 80;
+/** Centimetri in una cella della griglia (il passo con cui si spostano i mobili). */
+export const CELL_CM = 10;
+/** Celle in un modulo. */
+export const SUB = MODULE_CM / CELL_CM;
+/** Ogni quante celle si disegna una riga sul pavimento (50 cm). */
+export const GRID_LINE_EVERY = 50 / CELL_CM;
+
+/** Lato della stanza in moduli (unità del mondo). */
+export const ROOM_UNITS = 8;
+
+/** Numero di celle per lato (la stanza è GRID_SIZE x GRID_SIZE celle da 10 cm). */
+export const GRID_SIZE = ROOM_UNITS * SUB;
+
+/** Lato di una cella in unità del mondo 3D. */
+export const CELL_SIZE = 1 / SUB;
 
 /** Metà della larghezza della stanza: utile per posizionare pareti e bordi. */
-export const ROOM_HALF = (GRID_SIZE * CELL_SIZE) / 2;
+export const ROOM_HALF = ROOM_UNITS / 2;
+
+/** Da celle a centimetri. */
+export function cellsToCm(cells: number): number {
+  return Math.round(cells * CELL_CM);
+}
 
 export const WALL_HEIGHT = 3;
 export const WALL_THICKNESS = 0.2;

@@ -1,7 +1,7 @@
 // Il "palco": renderer, telecamera isometrica e luci. Quanto si vede della
 // stanza (misura della finestra, zoom, spostamento) lo decide `view.ts`.
 import * as THREE from 'three';
-import { COLORS, GRID_SIZE } from './constants';
+import { COLORS, ROOM_UNITS } from './constants';
 
 /**
  * Schermo piccolo o col dito (telefoni, tablet): ombre un po' più leggere,
@@ -57,7 +57,7 @@ function addLights(scene: THREE.Scene): void {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
   // La "scatola" dell'ombra abbraccia solo la stanza: ombre più nitide e dettagliate.
-  const s = GRID_SIZE * 0.78;
+  const s = ROOM_UNITS * 0.78;
   sun.shadow.camera.left = -s;
   sun.shadow.camera.right = s;
   sun.shadow.camera.top = s;

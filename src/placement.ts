@@ -20,7 +20,7 @@
 // trascinare un mobile col mouse lo sposta.
 // Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica.
 import * as THREE from 'three';
-import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, UNDER_TOP, cellToWorld, worldToCell } from './constants';
+import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, SUB, UNDER_TOP, cellToWorld, cellsToCm, worldToCell } from './constants';
 import { layerOf, nextPick } from './layers';
 import { CONTACT_SHADOW, LIGHT_PATCH } from './furniture/kit';
 import { buildFurniture, furnitureBounds } from './furniture/builder';
@@ -32,7 +32,7 @@ import { paletteCss, type PaletteId } from './palette';
 import type { Room } from './room';
 import type { RoomDoc } from './roomDoc';
 import type { View } from './view';
-import { allSpots, clampSpot, isWallItem, otherWall, otherWallSpots, placementToSpot, spotToPlacement, wallPointOnRay } from './walls';
+import { allSpots, clampSpot, isWallItem, otherWall, otherWallSpots, placementToSpot, spotToPlacement, wallPointOnRay, wallSideOf } from './walls';
 
 /** Cosa sta facendo il giocatore in questo momento. */
 export type Tool =
@@ -92,6 +92,15 @@ export interface PlacementState {
   repeat: boolean;
   /** Vero se il mobile in mano si può posare dove si trova l'anteprima adesso. */
   canPlace: boolean;
+  /** In quali direzioni le frecce spostano di 10 cm il mobile in mano o selezionato (null = nessun mobile). */
+  nudge: { x: boolean; z: boolean } | null;
+}
+
+/** Una scritta delle distanze in cm, in pixel della finestra. */
+export interface MeasureLabel {
+  x: number;
+  y: number;
+  text: string;
 }
 
 /** Dove disegnare la barra di icone: in pixel della finestra. */
@@ -165,6 +174,14 @@ export interface Placement {
   selectionAnchor(): SelectionAnchor | null;
   /** Ingombro nel mondo del mobile selezionato (per avvicinare la vista in Modifica). */
   selectionBox(): THREE.Box3 | null;
+  /**
+   * Sposta di 10 cm (una cella) il mobile in mano o quello selezionato: dx e
+   * dz sono -1, 0 o 1 lungo gli assi del pavimento (x verso destra-giù sullo
+   * schermo, z verso sinistra-giù).
+   */
+  nudge(dx: number, dz: number): void;
+  /** Le scritte delle distanze dai muri (in cm), dove vanno sullo schermo adesso. */
+  measures(): MeasureLabel[];
 }
 
 type Anim =
@@ -207,6 +224,23 @@ export function createPlacement(opts: {
   const tiles = new THREE.Group();
   tiles.name = 'footprint';
   scene.add(tiles);
+  /** La griglia fine (10 cm) sotto il mobile in mano o selezionato. */
+  const fineGrid = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }),
+  );
+  fineGrid.name = 'fine-grid';
+  fineGrid.visible = false;
+  scene.add(fineGrid);
+  /** Le linee delle distanze dai muri (le scritte in cm le disegna ui.ts: vedi `measures`). */
+  const measureLines = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineDashedMaterial({ color: 0x6b5a4b, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.8, depthTest: false }),
+  );
+  measureLines.name = 'measures';
+  measureLines.renderOrder = 20;
+  measureLines.visible = false;
+  scene.add(measureLines);
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -304,6 +338,7 @@ export function createPlacement(opts: {
       touch: inputTouch,
       repeat: !!held && repeat,
       canPlace: !!held && !!target?.valid,
+      nudge: nudgeAxes(),
     };
   }
 
@@ -397,19 +432,19 @@ export function createPlacement(opts: {
   }
 
   function freeFloorSpotNear(spec: FurnitureSpec, rotation: Rotation, start: Cell): Cell {
-    let best: Cell | null = null;
-    let bestDist = Infinity;
-    for (let x = -3; x <= GRID_SIZE; x++) {
-      for (let z = -3; z <= GRID_SIZE; z++) {
-        const dist = (x - start.x) ** 2 + (z - start.z) ** 2;
-        if (dist >= bestDist) continue;
-        if (grid.canPlace(placedFootprint(spec, rotation, { x, z }).cells)) {
-          best = { x, z };
-          bestDist = dist;
-        }
-      }
+    // Le celle sono tante (10 cm): si provano i posti dal più vicino al più
+    // lontano e ci si ferma al primo dove il mobile entra.
+    const { w, d } = placedFootprint(spec, rotation, { x: 0, z: 0 });
+    const spots: { x: number; z: number; dist: number }[] = [];
+    for (let x = 0; x <= GRID_SIZE - w; x++) {
+      for (let z = 0; z <= GRID_SIZE - d; z++) spots.push({ x, z, dist: (x - start.x) ** 2 + (z - start.z) ** 2 });
     }
-    return best ?? start;
+    spots.sort((a, b) => a.dist - b.dist);
+    for (const spot of spots) {
+      const cell = { x: spot.x, z: spot.z };
+      if (grid.canPlace(placedFootprint(spec, rotation, cell).cells)) return cell;
+    }
+    return start;
   }
 
   /** Il mobile posato sotto il mouse, se c'è (il pavimento lo "copre" se sta davanti). */
@@ -604,29 +639,171 @@ export function createPlacement(opts: {
     g.visible = true;
   }
 
-  /** Riquadri sulle celle del pavimento (le celle di muro di porte e finestre non si colorano). */
+  /**
+   * Riquadri sulle celle del pavimento (le celle di muro di porte e finestre
+   * non si colorano). Le celle da 10 cm sono tante: si uniscono in pochi
+   * rettangoli (uno per un mobile semplice, due per una L), e sotto si
+   * disegna la griglia fine da 10 cm (vedi `showFineGrid`).
+   */
   function showTiles(allCells: Cell[], color: number, opacity: number): void {
-    const cells = allCells.filter((c) => !c.wall);
-    while (tiles.children.length < cells.length) tiles.add(createTile());
+    const rects = mergeCells(allCells.filter((c) => !c.wall));
+    while (tiles.children.length < rects.length) tiles.add(createTile());
     tiles.children.forEach((tile, i) => {
-      const cell = cells[i];
-      tile.visible = cell !== undefined;
-      if (!cell) return;
-      const pos = cellToWorld(cell.x, cell.z);
-      tile.position.set(pos.x, tile.position.y, pos.z);
+      const r = rects[i];
+      tile.visible = r !== undefined;
+      if (!r) return;
+      const first = cellToWorld(r.x, r.z);
+      const inset = 0.04;
+      tile.position.set(first.x + ((r.w - 1) / 2) * CELL_SIZE, tile.position.y, first.z + ((r.d - 1) / 2) * CELL_SIZE);
+      tile.scale.set(Math.max(r.w * CELL_SIZE - inset, 0.01), 1, Math.max(r.d * CELL_SIZE - inset, 0.01));
       const mat = (tile as THREE.Mesh).material as THREE.MeshBasicMaterial;
       mat.color.setHex(color);
       mat.opacity = opacity;
     });
     tiles.visible = true;
+    showFineGrid(rects);
   }
 
-  /** Ricalcola anteprima, evidenziazioni e cursore in base a mouse e strumento. */
+  /** Righe ogni 10 cm sopra i riquadri: si vede il passo con cui si sposta il mobile. */
+  function showFineGrid(rects: { x: number; z: number; w: number; d: number }[]): void {
+    const pts: number[] = [];
+    const y = UNDER_TOP + 0.004;
+    const wx = (c: number) => c * CELL_SIZE - ROOM_HALF;
+    for (const r of rects) {
+      for (let i = 1; i < r.w; i++) pts.push(wx(r.x + i), y, wx(r.z), wx(r.x + i), y, wx(r.z + r.d));
+      for (let j = 1; j < r.d; j++) pts.push(wx(r.x), y, wx(r.z + j), wx(r.x + r.w), y, wx(r.z + j));
+    }
+    fineGrid.geometry.dispose();
+    fineGrid.geometry = new THREE.BufferGeometry();
+    fineGrid.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    fineGrid.visible = pts.length > 0;
+  }
+
+  function hideTiles(): void {
+    tiles.visible = false;
+    fineGrid.visible = false;
+  }
+
+  /** Ricalcola anteprima, evidenziazioni, distanze e cursore in base a mouse e strumento. */
   function refresh(): void {
+    refreshScene();
+    updateMeasures();
+  }
+
+  // ---------- Distanze dai muri, in cm ----------
+
+  /** Le distanze di adesso: segmenti sul pavimento (in celle) con la scritta. */
+  let measureList: { a: { x: number; z: number }; b: { x: number; z: number }; cm: number }[] = [];
+
+  /**
+   * Dove sta il mobile di cui mostrare le distanze: quello in mano (dove si
+   * poserebbe) o quello selezionato. Null = nessuno.
+   */
+  function measuredBox(): { origin: Cell; w: number; d: number; spec: FurnitureSpec; rotation: Rotation } | null {
+    if (tool.kind === 'holding' && target) {
+      const { w, d } = placedFootprint(tool.spec, tool.rotation, { x: 0, z: 0 });
+      return { origin: target.origin, w, d, spec: tool.spec, rotation: tool.rotation };
+    }
+    const sel = selectedItem();
+    if (sel && !editing) {
+      const { w, d } = placedFootprint(sel.spec, sel.rotation, sel.origin);
+      return { origin: sel.origin, w, d, spec: sel.spec, rotation: sel.rotation };
+    }
+    return null;
+  }
+
+  /**
+   * Le distanze in cm tra il mobile e i muri (sinistro e destro) e i bordi
+   * aperti della stanza. Per porte, finestre e cose appese: solo lungo il
+   * loro muro, dall'angolo e dalla fine della parete.
+   */
+  function updateMeasures(): void {
+    measureList = [];
+    const box = measuredBox();
+    if (box) {
+      const { origin: o, w, d } = box;
+      const inside = o.x >= 0 && o.z >= 0 && o.x + w <= GRID_SIZE && o.z + d <= GRID_SIZE;
+      const add = (a: { x: number; z: number }, b: { x: number; z: number }, cells: number) => {
+        if (cells > 0) measureList.push({ a, b, cm: cellsToCm(cells) });
+      };
+      if (inside && isWallItem(box.spec)) {
+        const side = placementToSpot(o, box.rotation)?.side;
+        const inset = 0.6; // appena davanti al muro
+        if (side === 'right') {
+          add({ x: 0, z: inset }, { x: o.x, z: inset }, o.x);
+          add({ x: o.x + w, z: inset }, { x: GRID_SIZE, z: inset }, GRID_SIZE - o.x - w);
+        } else if (side === 'left') {
+          add({ x: inset, z: 0 }, { x: inset, z: o.z }, o.z);
+          add({ x: inset, z: o.z + d }, { x: inset, z: GRID_SIZE }, GRID_SIZE - o.z - d);
+        }
+      } else if (inside) {
+        const xc = o.x + w / 2;
+        const zc = o.z + d / 2;
+        add({ x: 0, z: zc }, { x: o.x, z: zc }, o.x);
+        add({ x: xc, z: 0 }, { x: xc, z: o.z }, o.z);
+        add({ x: o.x + w, z: zc }, { x: GRID_SIZE, z: zc }, GRID_SIZE - o.x - w);
+        add({ x: xc, z: o.z + d }, { x: xc, z: GRID_SIZE }, GRID_SIZE - o.z - d);
+      }
+    }
+    const pts: number[] = [];
+    const y = UNDER_TOP + 0.01;
+    const wx = (c: number) => c * CELL_SIZE - ROOM_HALF;
+    for (const m of measureList) pts.push(wx(m.a.x), y, wx(m.a.z), wx(m.b.x), y, wx(m.b.z));
+    measureLines.geometry.dispose();
+    measureLines.geometry = new THREE.BufferGeometry();
+    measureLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    measureLines.computeLineDistances();
+    measureLines.visible = pts.length > 0;
+  }
+
+  // ---------- Spostamento fine: 10 cm alla volta ----------
+
+  /** In quali direzioni si può spostare di 10 cm (porte e cose appese: solo lungo il muro). */
+  function nudgeAxes(): { x: boolean; z: boolean } | null {
+    const sel = selectedItem();
+    const box = tool.kind === 'holding' ? tool : sel && !editing ? sel : null;
+    if (!box) return null;
+    if (!isWallItem(box.spec)) return { x: true, z: true };
+    const side = wallSideOf(box.rotation);
+    return { x: side === 'right', z: side === 'left' };
+  }
+
+  /** Sposta di una cella (10 cm) il mobile in mano o quello selezionato. */
+  function nudge(dx: number, dz: number): void {
+    const axes = nudgeAxes();
+    if (!axes || (dx !== 0 && !axes.x) || (dz !== 0 && !axes.z)) return;
+    if (tool.kind === 'holding') {
+      if (!holdOrigin) return;
+      holdOrigin = { x: holdOrigin.x + dx, z: holdOrigin.z + dz };
+      if (isWallItem(tool.spec)) {
+        const spot = placementToSpot(holdOrigin, tool.rotation);
+        if (spot) holdOrigin = spotToPlacement(clampSpot(tool.spec, spot.side, spot.offset)).origin;
+      }
+      refresh();
+      return;
+    }
+    const item = selectedItem();
+    if (!item) return;
+    const mesh = meshes.get(item.id);
+    const moved = grid.moveItem(item.id, { x: item.origin.x + dx, z: item.origin.z + dz }, item.rotation);
+    if (!moved) {
+      if (mesh) anims.push({ kind: 'nope', object: mesh, elapsed: 0, angle: (-Math.PI / 2) * item.rotation });
+      return;
+    }
+    if (mesh) {
+      const { w, d } = placedFootprint(moved.spec, moved.rotation, moved.origin);
+      mesh.position.copy(footprintCenter(moved.origin, w, d));
+    }
+    roomChanged();
+    refresh();
+    emit();
+  }
+
+  function refreshScene(): void {
     target = null;
     if (tool.kind === 'paint') {
       if (ghost) ghost.visible = false;
-      tiles.visible = false;
+      hideTiles();
       const t = paintTargetUnderPointer();
       hoveredItemId = t && 'item' in t ? t.item : null;
       applyGlows();
@@ -647,14 +824,14 @@ export function createPlacement(opts: {
       const origin = holdOrigin;
       const tooFar =
         !origin ||
-        origin.x + w < -2 ||
-        origin.z + d < -2 ||
-        origin.x > GRID_SIZE + 2 ||
-        origin.z > GRID_SIZE + 2;
+        origin.x + w < -2 * SUB ||
+        origin.z + d < -2 * SUB ||
+        origin.x > GRID_SIZE + 2 * SUB ||
+        origin.z > GRID_SIZE + 2 * SUB;
       if (!origin || tooFar) {
         g.visible = false;
         ghostSnap = true;
-        tiles.visible = false;
+        hideTiles();
         canvas.style.cursor = 'default';
         notifyCanPlace();
         return;
@@ -677,7 +854,7 @@ export function createPlacement(opts: {
     applyGlows();
     const sel = selectedItem();
     if (sel) showTiles(sel.cells, COLORS.highlightFree, 0.45);
-    else tiles.visible = false;
+    else hideTiles();
     canvas.style.cursor = hoveredItemId !== null ? 'pointer' : 'default';
   }
 
@@ -759,7 +936,7 @@ export function createPlacement(opts: {
     holdOrigin = null;
     if (from.movingFrom) holdOrigin = { ...from.movingFrom.origin };
     else if (inputTouch) {
-      const spot = freeSpotNear(spec, rotation, near ?? { x: Math.floor(GRID_SIZE / 2) - 1, z: Math.floor(GRID_SIZE / 2) - 1 });
+      const spot = freeSpotNear(spec, rotation, near ?? { x: Math.floor(GRID_SIZE / 2) - SUB, z: Math.floor(GRID_SIZE / 2) - SUB });
       holdOrigin = spot.origin;
       rotation = spot.rotation;
     }
@@ -1326,7 +1503,7 @@ export function createPlacement(opts: {
       return;
     }
     const key = event.key.toLowerCase();
-    if (event.repeat && key !== 'r') return;
+    if (event.repeat && key !== 'r' && !key.startsWith('arrow')) return;
     switch (key) {
       case 'r':
         if (tool.kind === 'holding') rotateHeld();
@@ -1340,6 +1517,14 @@ export function createPlacement(opts: {
         break;
       case 'escape':
         cancel();
+        break;
+      case 'arrowright':
+      case 'arrowleft':
+      case 'arrowup':
+      case 'arrowdown':
+        if (typingTarget(event)) break;
+        event.preventDefault();
+        nudge(key === 'arrowright' ? 1 : key === 'arrowleft' ? -1 : 0, key === 'arrowdown' ? 1 : key === 'arrowup' ? -1 : 0);
         break;
       case 'delete':
       case 'backspace':
@@ -1534,6 +1719,23 @@ export function createPlacement(opts: {
       return box.isEmpty() ? null : box;
     },
 
+    nudge,
+
+    measures() {
+      if (measureList.length === 0) return [];
+      const rect = canvas.getBoundingClientRect();
+      const v = new THREE.Vector3();
+      return measureList.map((m) => {
+        v.set(((m.a.x + m.b.x) / 2) * CELL_SIZE - ROOM_HALF, UNDER_TOP, ((m.a.z + m.b.z) / 2) * CELL_SIZE - ROOM_HALF);
+        v.project(camera);
+        return {
+          x: rect.left + ((v.x + 1) / 2) * rect.width,
+          y: rect.top + ((1 - v.y) / 2) * rect.height,
+          text: `${m.cm} cm`,
+        };
+      });
+    },
+
     selectionAnchor() {
       const item = selectedItem();
       const mesh = item ? meshes.get(item.id) : undefined;
@@ -1598,10 +1800,9 @@ function brushCursor(color: PaletteId): string {
   return cursor;
 }
 
-/** Riquadro colorato appoggiato su una cella, appena sopra il pavimento. */
+/** Riquadro colorato appoggiato sul pavimento (lato 1, si allunga con `scale`). */
 function createTile(): THREE.Mesh {
-  const size = CELL_SIZE * 0.94;
-  const geometry = new THREE.PlaneGeometry(size, size);
+  const geometry = new THREE.PlaneGeometry(1, 1);
   geometry.rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({
     color: COLORS.highlightFree,
@@ -1612,6 +1813,28 @@ function createTile(): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.y = UNDER_TOP + 0.002; // sopra le linee della griglia e sopra un eventuale tappeto
   return mesh;
+}
+
+/**
+ * Unisce celle in rettangoli: si prende la prima cella libera (in ordine di
+ * riga), si allunga lungo x finché ci sono celle, poi lungo z finché tutta la
+ * striscia c'è. Per un rettangolo pieno viene un rettangolo solo.
+ */
+function mergeCells(cells: Cell[]): { x: number; z: number; w: number; d: number }[] {
+  const left = new Set(cells.map((c) => `${c.x},${c.z}`));
+  const sorted = [...cells].sort((a, b) => a.z - b.z || a.x - b.x);
+  const rects: { x: number; z: number; w: number; d: number }[] = [];
+  const has = (x: number, z: number) => left.has(`${x},${z}`);
+  for (const c of sorted) {
+    if (!has(c.x, c.z)) continue;
+    let w = 1;
+    while (has(c.x + w, c.z)) w++;
+    let d = 1;
+    while (Array.from({ length: w }, (_, i) => has(c.x + i, c.z + d)).every(Boolean)) d++;
+    for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) left.delete(`${c.x + i},${c.z + j}`);
+    rects.push({ x: c.x, z: c.z, w, d });
+  }
+  return rects;
 }
 
 /** Libera la memoria della scheda video usata da un oggetto e dai suoi figli. */

@@ -4,7 +4,7 @@
 import { DEFAULT_ROOM_COLORS, GRID_SIZE } from './constants';
 import type { PaletteId } from './palette';
 import { ROOM_DOC_VERSION, type RoomDoc } from './roomDoc';
-import { cloneSpec, footprintOf, normalizeSpec, rotateFootprint } from './furniture/spec';
+import { cellFootprint, cloneSpec, normalizeSpec, rotateFootprint } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
 import { isWallCellInside, wallCells, type WallBand, type WallSide } from './walls';
 import { findBase } from './furniture/bases';
@@ -57,7 +57,7 @@ export type NewItem = Omit<PlacedItem, 'id'>;
  * walls.ts. Il tappeto occupa celle del suo strato: vedi layers.ts.
  */
 export function placedFootprint(spec: FurnitureSpec, rotation: Rotation, origin: Cell): { w: number; d: number; cells: Cell[] } {
-  const fp = rotateFootprint(footprintOf(spec), rotation);
+  const fp = rotateFootprint(cellFootprint(spec), rotation);
   const cells = fp.cells.map((c) => ({ x: origin.x + c.x, z: origin.z + c.z }));
   return {
     w: fp.width,

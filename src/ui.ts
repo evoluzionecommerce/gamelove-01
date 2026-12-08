@@ -15,9 +15,10 @@ import { footprintOf, optionAllowed, specKey } from './furniture/spec';
 import { STYLE_IDS, STYLES } from './furniture/styles';
 import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
 import { PALETTE, paletteColor, paletteCss, type PaletteId } from './palette';
-import type { EditInfo, Placement, PlacementState } from './placement';
+import type { EditInfo, MeasureLabel, Placement, PlacementState } from './placement';
 import type { Insets } from './view';
 import { isWallItem } from './walls';
+import { MODULE_CM } from './constants';
 
 // ---------- Icone della barra delle azioni (disegnate da codice) ----------
 
@@ -390,6 +391,9 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   // ---------- Barra di icone del mobile selezionato e pannello "Modifica" ----------
   const actions = createActionBar(placement);
   const panel = createCustomPanel(placement, thumbnailer);
+  // ---------- Spostamento fine (10 cm) e distanze dai muri in cm ----------
+  const nudgePad = createNudgePad(placement);
+  const measureLabels = createMeasureLabels();
 
   // Scorciatoie: 1-7 aprono una stanza e prendono la sua prima voce; premendo
   // di nuovo lo stesso numero si passa alla voce dopo. L'8 fa lo stesso con
@@ -438,6 +442,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     colors.classList.toggle('painting', state.tool === 'paint');
     colorLabel.textContent = colorLabelText(state);
     actions.update(state);
+    nudgePad.update(state);
     panel.update(state);
     helpBody.innerHTML = helpText(state);
     help.classList.toggle('touch', state.touch);
@@ -485,6 +490,8 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   return {
     frame() {
       actions.position(placement.selectionAnchor(), lastInsets);
+      nudgePad.position(lastInsets);
+      measureLabels.draw(placement.measures());
     },
     insets,
     onLayout(listener) {
@@ -495,14 +502,15 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
 
 /**
  * Un pulsante della barra con l'icona "fotografata" del mobile, il nome e la
- * misura in celle (per gli elementi a parete, dove la profondità non conta,
- * solo "a muro").
+ * misura in cm (per gli elementi a parete, dove la profondità non conta, solo
+ * la larghezza).
  */
 function makeItemButton(thumbnailer: Thumbnailer, spec: FurnitureSpec, name: string): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.className = 'slot';
+  // Misura in cm (un modulo = 80 cm); per le cose a parete conta solo la larghezza.
   const { width, depth } = footprintOf(spec);
-  const size = isWallItem(spec) ? 'a muro' : `${width}x${depth}`;
+  const size = isWallItem(spec) ? `${width * MODULE_CM} cm` : `${width * MODULE_CM}x${depth * MODULE_CM}`;
   btn.innerHTML = `<img alt="" draggable="false" /><span class="name"></span><span class="size">${size}</span>`;
   btn.querySelector('img')!.src = thumbnailer.render(spec);
   btn.querySelector('.name')!.textContent = name;
@@ -559,6 +567,7 @@ function touchHelpText(state: PlacementState): string {
       row('Tocco', 'su un punto: l\'anteprima va lì'),
       row('Tocco', 'sull\'anteprima (o Posa): conferma'),
       row('Barra', 'in basso: ruota, colore, più copie, rimetti giù'),
+      row('Frecce', 'sposta di 10 cm alla volta (tieni premuto per continuare)'),
       row('2 dita', 'sposta e ingrandisci la vista'),
     ].join('');
   }
@@ -576,6 +585,7 @@ function touchHelpText(state: PlacementState): string {
       `<div class="title">Mobile selezionato: ${name}</div>`,
       row('Icone', 'ruota, sposta, duplica, modifica, riponi, elimina'),
       row('Trascina', 'il mobile per spostarlo'),
+      row('Frecce', 'sposta di 10 cm alla volta'),
       row('Tocco', 'di nuovo: prendi quello sotto (il tappeto)'),
       row('Tocco', 'sul vuoto: deseleziona'),
     ].join('');
@@ -604,6 +614,7 @@ function mouseHelpText(state: PlacementState): string {
       state.canRepeat ? row('Shift+clic', 'posa e continua con un altro (o "Più copie")') : '',
       row('R', state.held && isWallItem(state.held) ? 'passa sull\'altra parete' : 'ruota'),
       row('Colori', 'clic su un colore per tingerlo'),
+      row('Frecce', 'sposta di 10 cm (anche coi pulsanti in basso a destra)'),
       row('Esc', state.moving ? 'annulla, torna dov\'era' : 'rimetti giù'),
     ].join('');
   }
@@ -625,6 +636,7 @@ function mouseHelpText(state: PlacementState): string {
       row(`${MOD}+D`, 'duplica'),
       row('E', state.editing ? 'chiudi il pannello' : 'modifica parti, stile e colori'),
       row('Canc', 'elimina'),
+      row('Frecce', 'sposta di 10 cm'),
       row('Trascina', 'il mobile per spostarlo'),
       row('Clic', 'di nuovo: prendi quello sotto (il tappeto)'),
       row('Esc', 'o clic sul pavimento: deseleziona'),
@@ -713,6 +725,109 @@ function createActionBar(placement: Placement): {
       top = Math.min(Math.max(top, minTop), Math.max(maxTop, minTop));
       const left = Math.min(Math.max(anchor.x - w / 2, 8 + insets.left - 12), window.innerWidth - w - 8 - (insets.right - 12));
       el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    },
+  };
+}
+
+// ---------- Frecce per spostare di 10 cm ----------
+// Quattro frecce nelle direzioni del pavimento (in isometrico vanno in
+// diagonale): spostano di 10 cm il mobile in mano o quello selezionato.
+// Tenendo premuto si continua. Su desktop anche con le frecce della tastiera.
+// Stanno in un angolo fisso, sopra le barre, così non coprono il mobile.
+
+function createNudgePad(placement: Placement): {
+  update(state: PlacementState): void;
+  position(insets: Insets): void;
+} {
+  const el = document.createElement('div');
+  el.className = 'nudge';
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', 'Sposta di 10 cm');
+  const arrow = (deg: number) =>
+    `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g transform="rotate(${deg} 12 12)"><path d="M12 19V5M6 11l6-6 6 6" ${ICON_LINE}/></g></svg>`;
+  // [classe, gradi della freccia, dx, dz, nome]: sullo schermo x va in basso a destra, z in basso a sinistra.
+  const dirs: [string, number, number, number, string][] = [
+    ['nw', -45, -1, 0, 'Verso il muro sinistro'],
+    ['ne', 45, 0, -1, 'Verso il muro destro'],
+    ['sw', -135, 0, 1, 'In avanti a sinistra'],
+    ['se', 135, 1, 0, 'In avanti a destra'],
+  ];
+  const btns: { btn: HTMLButtonElement; dx: number; dz: number }[] = [];
+  let timer: number | undefined;
+  const stop = () => {
+    window.clearTimeout(timer);
+    window.clearInterval(timer);
+    timer = undefined;
+  };
+  for (const [cls, deg, dx, dz, label] of dirs) {
+    const btn = document.createElement('button');
+    btn.className = `nudge-btn nudge-${cls}`;
+    btn.innerHTML = arrow(deg);
+    btn.title = `${label} di 10 cm`;
+    btn.setAttribute('aria-label', `${label} di 10 cm`);
+    // Tenendo premuto: un passo subito, poi dopo un attimo tanti passi di fila.
+    btn.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      stop();
+      placement.nudge(dx, dz);
+      timer = window.setTimeout(() => {
+        timer = window.setInterval(() => placement.nudge(dx, dz), 90);
+      }, 380);
+    });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel'] as const) btn.addEventListener(ev, stop);
+    // Da tastiera (Invio o spazio sul pulsante) arriva solo il clic.
+    btn.addEventListener('click', (event) => {
+      if (event.detail === 0) placement.nudge(dx, dz);
+    });
+    el.appendChild(btn);
+    btns.push({ btn, dx, dz });
+  }
+  const caption = document.createElement('span');
+  caption.className = 'nudge-cap';
+  caption.textContent = '10 cm';
+  el.appendChild(caption);
+  document.body.appendChild(el);
+
+  return {
+    update(state) {
+      const axes = state.nudge;
+      // Durante la modifica (pannello aperto) e col pennello le frecce non servono.
+      const show = !!axes && !state.editing;
+      el.classList.toggle('show', show);
+      if (!show) stop();
+      for (const { btn, dx, dz } of btns) btn.disabled = !axes || (dx !== 0 && !axes.x) || (dz !== 0 && !axes.z);
+    },
+    position(insets) {
+      el.style.right = `${Math.round(insets.right)}px`;
+      el.style.bottom = `${Math.round(insets.bottom)}px`;
+    },
+  };
+}
+
+// ---------- Scritte delle distanze in cm ----------
+// Le linee tratteggiate le disegna placement.ts sul pavimento; qui solo le
+// scritte, che seguono la vista (zoom e spostamento) a ogni fotogramma.
+
+function createMeasureLabels(): { draw(labels: MeasureLabel[]): void } {
+  const layer = document.createElement('div');
+  layer.className = 'measure-layer';
+  document.body.appendChild(layer);
+  const pool: HTMLSpanElement[] = [];
+  return {
+    draw(labels) {
+      while (pool.length < labels.length) {
+        const span = document.createElement('span');
+        span.className = 'measure';
+        layer.appendChild(span);
+        pool.push(span);
+      }
+      pool.forEach((span, i) => {
+        const l = labels[i];
+        span.hidden = !l;
+        if (!l) return;
+        if (span.textContent !== l.text) span.textContent = l.text;
+        span.style.transform = `translate(${Math.round(l.x)}px, ${Math.round(l.y)}px) translate(-50%, -50%)`;
+      });
     },
   };
 }
