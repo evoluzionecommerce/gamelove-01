@@ -4,7 +4,7 @@
 // ciascuno, posizione e rotazione), i colori di pavimento e pareti e la misura
 // della griglia. Niente geometria, niente stato "di passaggio" (es. il mobile in mano).
 import { DEFAULT_ROOM_COLORS, GRID_SIZE, SUB } from './constants';
-import type { RoomColors, Rotation, Surface } from './grid';
+import { isRotation, type RoomColors, type Rotation, type Surface } from './grid';
 import { isPaletteId, type PaletteId } from './palette';
 import { normalizeSpec } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
@@ -26,8 +26,10 @@ import type { FurnitureSpec } from './furniture/types';
  *   80 cm = 8 celle: vedi constants.ts). Stessa forma della 4, ma x, z e
  *   `gridSize` sono in celle da 10 cm. Le stanze delle versioni 1-4 si
  *   convertono moltiplicando la posizione per 8 (ogni mobile resta dov'era).
+ * - Versione 6 (rotazione a 45°): `rotation` è in ottavi di giro (0-7) invece
+ *   che in quarti (0-3). Le stanze di prima si convertono raddoppiandola.
  */
-export const ROOM_DOC_VERSION = 5;
+export const ROOM_DOC_VERSION = 6;
 
 /** Un mobile nel documento: com'è fatto, più dove sta. */
 export interface RoomDocItem extends FurnitureSpec {
@@ -134,11 +136,13 @@ function specFromV2(raw: Record<string, unknown>): FurnitureSpec | null {
 export function parseRoomDoc(data: unknown): RoomDoc | null {
   if (!isObject(data)) return null;
   const version = data.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== ROOM_DOC_VERSION) return null;
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== ROOM_DOC_VERSION) return null;
   const readSpec = version === 1 ? specFromV1 : specFromV2;
   const upgrade = version >= 3 ? (spec: FurnitureSpec) => spec : upgradeSimpleBase;
   // Prima della versione 5 la posizione era in moduli da 80 cm: ora in celle da 10 cm.
-  const scale = version === ROOM_DOC_VERSION ? 1 : SUB;
+  const scale = version >= 5 ? 1 : SUB;
+  // Prima della versione 6 la rotazione era in quarti di giro: ora in ottavi.
+  const turn = version >= 6 ? 1 : 2;
   const gridSize = isWholeNumber(data.gridSize) && data.gridSize > 0 ? data.gridSize * scale : GRID_SIZE;
 
   const colors: RoomColors = { ...DEFAULT_ROOM_COLORS };
@@ -155,11 +159,12 @@ export function parseRoomDoc(data: unknown): RoomDoc | null {
       if (!isObject(raw)) continue;
       const { x, z, rotation } = raw;
       if (!isWholeNumber(x) || !isWholeNumber(z)) continue;
-      if (rotation !== 0 && rotation !== 1 && rotation !== 2 && rotation !== 3) continue;
+      const r = typeof rotation === 'number' ? rotation * turn : NaN;
+      if (!isRotation(r)) continue;
       const read = readSpec(raw);
       const spec = read && normalizeSpec(upgrade(read));
       if (!spec) continue;
-      items.push({ ...spec, x: x * scale, z: z * scale, rotation });
+      items.push({ ...spec, x: x * scale, z: z * scale, rotation: r });
     }
   }
 

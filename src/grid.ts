@@ -27,8 +27,26 @@ export interface Cell {
   layer?: Layer;
 }
 
-/** Rotazione in quarti di giro: 0 = come da catalogo, 1 = 90°, 2 = 180°, 3 = 270°. */
-export type Rotation = 0 | 1 | 2 | 3;
+/**
+ * Rotazione in ottavi di giro (scatti di 45°): 0 = come da catalogo, 1 = 45°,
+ * 2 = 90°, ... 7 = 315°. I valori dispari sono i mobili in diagonale: la loro
+ * impronta sulla griglia da 10 cm è "a scaletta" (vedi `rotateFootprint`).
+ */
+export type Rotation = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export function isRotation(value: unknown): value is Rotation {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 8;
+}
+
+/** L'angolo del modello 3D per una rotazione (gira nello stesso verso dell'impronta). */
+export function rotationAngle(rotation: Rotation): number {
+  return (-Math.PI / 4) * rotation;
+}
+
+/** Il pulsante Ruota: 45° in più. */
+export function nextRotation(rotation: Rotation): Rotation {
+  return ((rotation + 1) % 8) as Rotation;
+}
 
 /** Un mobile posato nella stanza. */
 export interface PlacedItem {

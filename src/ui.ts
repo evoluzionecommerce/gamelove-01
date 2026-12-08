@@ -612,7 +612,7 @@ function mouseHelpText(state: PlacementState): string {
       `<div class="title">${title}</div>`,
       row('Clic', 'posa'),
       state.canRepeat ? row('Shift+clic', 'posa e continua con un altro (o "Più copie")') : '',
-      row('R', state.held && isWallItem(state.held) ? 'passa sull\'altra parete' : 'ruota'),
+      row('R', state.held && isWallItem(state.held) ? 'passa sull\'altra parete' : 'ruota di 45°'),
       row('Colori', 'clic su un colore per tingerlo'),
       row('Frecce', 'sposta di 10 cm (anche coi pulsanti in basso a destra)'),
       row('Esc', state.moving ? 'annulla, torna dov\'era' : 'rimetti giù'),
@@ -631,7 +631,7 @@ function mouseHelpText(state: PlacementState): string {
     const name = findBase(state.selected.base)?.name ?? 'Mobile';
     return [
       `<div class="title">Mobile selezionato: ${name}</div>`,
-      row('R', isWallItem(state.selected) ? 'passa sull\'altra parete' : 'ruota'),
+      row('R', isWallItem(state.selected) ? 'passa sull\'altra parete' : 'ruota di 45°'),
       row('M', 'sposta'),
       row(`${MOD}+D`, 'duplica'),
       row('E', state.editing ? 'chiudi il pannello' : 'modifica parti, stile e colori'),
@@ -837,7 +837,7 @@ function createMeasureLabels(): { draw(labels: MeasureLabel[]): void } {
  * quindi cambia nome. Aggiorna l'etichetta (sotto l'icona) e il fumetto.
  */
 function setRotateLabel(btn: HTMLButtonElement, wall: boolean, key: string): void {
-  const label = wall ? 'Cambia parete' : 'Ruota';
+  const label = wall ? 'Cambia parete' : 'Ruota di 45°';
   const short = wall ? 'Parete' : 'Ruota';
   const span = btn.querySelector<HTMLSpanElement>('.act-label, .tool-label');
   if (span && span.textContent !== short) span.textContent = short;
@@ -868,7 +868,7 @@ function createToolbar(placement: Placement, toggleColors: () => void): { update
   brush.className = 'tool-btn tool-brush';
   brush.addEventListener('click', toggleColors);
   el.appendChild(brush);
-  const rotate = make(TOOL_ICONS.rotate, 'Ruota', 'Ruota (R)', placement.rotateHeld);
+  const rotate = make(TOOL_ICONS.rotate, 'Ruota', 'Ruota di 45° (R)', placement.rotateHeld);
   rotate.querySelector('span')!.classList.add('tool-label');
   const color = make(TOOL_ICONS.palette, 'Colore', 'Cambia colore', toggleColors, 'compact-only');
   const copies = make(TOOL_ICONS.copies, 'Più copie', 'Dopo la posa resta in mano un\'altra copia (o Shift+clic)', placement.toggleRepeat);
