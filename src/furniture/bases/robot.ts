@@ -76,7 +76,7 @@ export const robot: BaseDef = {
       kit.cylinder(0.045, 0.045, 0.006, frame.light, 0, top + 0.025, z - 0.06, 16);
     }
     kit.lit(0.8, () => kit.ball(0.01, paletteHex('menta'), 0.05, top + 0.003, z + 0.07, 6)); // spia
-    kit.shadow(R * 2.2, R * 2.2, 0, z);
+    kit.shadow(R * 2.2, R * 2.2, 0, z, true);
 
     if (dock) {
       // La basetta: una pedana e uno schienale contro il fondo, con la lucina.

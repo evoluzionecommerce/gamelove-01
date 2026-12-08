@@ -224,9 +224,9 @@ export class Kit {
     this.parts.push(mesh);
   }
 
-  /** Velo d'ombra sul pavimento: un rettangolo w x d centrato in (x, z). */
-  shadow(w: number, d: number, x = 0, z = 0): void {
-    const mesh = contactShadow(w, d);
+  /** Velo d'ombra sul pavimento: un rettangolo w x d (o un ovale, `round`) centrato in (x, z). */
+  shadow(w: number, d: number, x = 0, z = 0, round = false): void {
+    const mesh = contactShadow(w, d, round);
     mesh.position.x = x;
     mesh.position.z = z;
     this.parts.push(mesh);
@@ -238,24 +238,59 @@ export class Kit {
 // Una macchia scura sfumata appoggiata sul pavimento, sotto ogni mobile: fa
 // sembrare il mobile "appoggiato" (un'occlusione ambientale finta, costa niente).
 
-let shadowTexture: THREE.CanvasTexture | null = null;
+// Le sfumature si calcolano pixel per pixel: il filtro "blur" del canvas su
+// Safari (iPhone) non esiste, e lì i bordi venivano netti.
+const shadowTextures = new Map<string, THREE.CanvasTexture>();
 
-function getShadowTexture(): THREE.CanvasTexture {
-  if (shadowTexture) return shadowTexture;
+/** Quanto è scura l'ombra a una certa distanza dal bordo della forma piena (0 = dentro). */
+function softFalloff(t: number): number {
+  const k = Math.min(Math.max(t, 0), 1);
+  const e = 1 - k * k * (3 - 2 * k); // parte piano e arriva piano: niente bordo visibile
+  return e * e;
+}
+
+/**
+ * Macchia scura molto sfumata. `round` = ovale (oggetti tondi o piccoli),
+ * altrimenti rettangolo con gli angoli molto arrotondati.
+ */
+function getShadowTexture(round: boolean): THREE.CanvasTexture {
+  const key = round ? 'round' : 'rect';
+  const cached = shadowTextures.get(key);
+  if (cached) return cached;
   const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  // Rettangolo arrotondato molto sfumato: scuro al centro, trasparente ai bordi.
-  ctx.filter = 'blur(14px)';
-  ctx.fillStyle = 'rgba(70, 50, 35, 1)';
-  const pad = 26;
-  ctx.beginPath();
-  ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, 18);
-  ctx.fill();
-  shadowTexture = new THREE.CanvasTexture(canvas);
-  shadowTexture.colorSpace = THREE.SRGBColorSpace;
-  return shadowTexture;
+  const img = ctx.createImageData(size, size);
+  const fade = 0.45; // quanta parte del raggio è sfumatura
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      const u = ((px + 0.5) / size) * 2 - 1; // da -1 a 1
+      const v = ((py + 0.5) / size) * 2 - 1;
+      let dist: number;
+      if (round) {
+        dist = Math.hypot(u, v) - (1 - fade);
+      } else {
+        // distanza da un rettangolo con angoli tondi (raggio = la sfumatura)
+        const core = 1 - fade;
+        const r = fade * 0.6;
+        const qx = Math.abs(u) - (core - r);
+        const qy = Math.abs(v) - (core - r);
+        dist = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+      }
+      const a = softFalloff(dist / fade);
+      const i = (py * size + px) * 4;
+      img.data[i] = 70;
+      img.data[i + 1] = 50;
+      img.data[i + 2] = 35;
+      img.data[i + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  shadowTextures.set(key, tex);
+  return tex;
 }
 
 let lightTexture: THREE.CanvasTexture | null = null;
@@ -267,12 +302,20 @@ function getLightTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  ctx.filter = 'blur(10px)';
-  const fade = ctx.createLinearGradient(0, 0, 0, size);
-  fade.addColorStop(0, 'rgba(255,255,255,0.95)');
-  fade.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = fade;
-  ctx.fillRect(18, 0, size - 36, size - 10);
+  // Pixel per pixel (niente filtro "blur": Safari non lo conosce).
+  const img = ctx.createImageData(size, size);
+  for (let py = 0; py < size; py++) {
+    for (let px = 0; px < size; px++) {
+      const u = Math.abs(((px + 0.5) / size) * 2 - 1); // 0 al centro, 1 ai lati
+      const v = (py + 0.5) / size; // 0 contro il muro, 1 verso la stanza
+      const side = softFalloff((u - 0.55) / 0.45);
+      const depth = 1 - v * v * (3 - 2 * v);
+      const i = (py * size + px) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(0.95 * side * depth * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
   lightTexture = new THREE.CanvasTexture(canvas);
   lightTexture.colorSpace = THREE.SRGBColorSpace;
   return lightTexture;
@@ -297,13 +340,14 @@ function getGlowTexture(): THREE.CanvasTexture {
   return glowTexture;
 }
 
-function contactShadow(width: number, depth: number): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(width * 1.2, depth * 1.2);
+function contactShadow(width: number, depth: number, round: boolean): THREE.Mesh {
+  // La sfumatura va un po' oltre il mobile: il nucleo scuro resta sotto la base.
+  const geo = new THREE.PlaneGeometry(width * 1.3, depth * 1.3);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({
-    map: getShadowTexture(),
+    map: getShadowTexture(round),
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.3,
     depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);

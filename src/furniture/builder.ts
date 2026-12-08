@@ -26,7 +26,16 @@ export function buildFurniture(spec: FurnitureSpec): THREE.Group {
   // Se la base non ha messo i suoi veli d'ombra, uno sotto tutto l'ingombro
   // (non per gli elementi a parete, che stanno sul muro, né per il tappeto,
   // che è già lui il pavimento).
-  if (kit.shadows === 0 && !base.wall && !base.layer) kit.shadow(width, depth);
+  if (kit.shadows === 0 && !base.wall && !base.layer) {
+    // Il velo segue il mobile vero (non le celle): gli oggetti piccoli e quasi
+    // quadrati (lampada, pouf, pianta, sedia) hanno un'ombra tonda e raccolta.
+    const box = new THREE.Box3();
+    for (const p of kit.parts) box.expandByObject(p);
+    const w = Math.min(box.max.x - box.min.x, width);
+    const d = Math.min(box.max.z - box.min.z, depth);
+    const round = Math.max(w, d) <= 1 && Math.abs(w - d) < 0.2 * Math.max(w, d);
+    kit.shadow(w, d, (box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2, round);
+  }
   const group = new THREE.Group();
   group.add(...kit.parts);
   mergeParts(group);
