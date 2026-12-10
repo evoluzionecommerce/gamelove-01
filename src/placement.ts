@@ -20,7 +20,7 @@
 // trascinare un mobile col mouse lo sposta.
 // Legge e modifica lo stato in `grid.ts`, poi aggiorna la grafica.
 import * as THREE from 'three';
-import { CELL_SIZE, COLORS, GRID_SIZE, POP_DURATION, ROOM_HALF, SUB, UNDER_TOP, cellToWorld, cellsToCm, worldToCell } from './constants';
+import { CELL_SIZE, COLORS, POP_DURATION, SUB, UNDER_TOP, cellToWorld, cellsToCm, roomD, roomHalfX, roomHalfZ, roomW, worldToCell } from './constants';
 import { layerOf, nextPick } from './layers';
 import { CONTACT_SHADOW, LIGHT_PATCH } from './furniture/kit';
 import { buildFurniture, furnitureBounds } from './furniture/builder';
@@ -183,6 +183,8 @@ export interface Placement {
   nudge(dx: number, dz: number): void;
   /** Le scritte delle distanze dai muri (in cm), dove vanno sullo schermo adesso. */
   measures(): MeasureLabel[];
+  /** Mostra (o nasconde) le misure della stanza lungo i due muri in fondo: servono mentre si cambiano. */
+  showRoomSize(on: boolean): void;
 }
 
 type Anim =
@@ -395,7 +397,7 @@ export function createPlacement(opts: {
     setRayAt(x, y);
     const hit = raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
     if (!hit) return null;
-    return { x: (hit.x + ROOM_HALF) / CELL_SIZE, z: (hit.z + ROOM_HALF) / CELL_SIZE };
+    return { x: (hit.x + roomHalfX()) / CELL_SIZE, z: (hit.z + roomHalfZ()) / CELL_SIZE };
   }
 
   /** Vero se il punto dello schermo tocca l'anteprima del mobile in mano (il modello o le sue celle). */
@@ -437,8 +439,8 @@ export function createPlacement(opts: {
     // lontano e ci si ferma al primo dove il mobile entra.
     const { w, d } = placedFootprint(spec, rotation, { x: 0, z: 0 });
     const spots: { x: number; z: number; dist: number }[] = [];
-    for (let x = 0; x <= GRID_SIZE - w; x++) {
-      for (let z = 0; z <= GRID_SIZE - d; z++) spots.push({ x, z, dist: (x - start.x) ** 2 + (z - start.z) ** 2 });
+    for (let x = 0; x <= roomW() - w; x++) {
+      for (let z = 0; z <= roomD() - d; z++) spots.push({ x, z, dist: (x - start.x) ** 2 + (z - start.z) ** 2 });
     }
     spots.sort((a, b) => a.dist - b.dist);
     for (const spot of spots) {
@@ -512,6 +514,13 @@ export function createPlacement(opts: {
   function footprintCenter(origin: Cell, w: number, d: number): THREE.Vector3 {
     const first = cellToWorld(origin.x, origin.z);
     return new THREE.Vector3(first.x + ((w - 1) / 2) * CELL_SIZE, 0, first.z + ((d - 1) / 2) * CELL_SIZE);
+  }
+
+  /** Rimette il modello di un mobile posato al suo posto (dopo che la stanza ha cambiato misura). */
+  function placeItemMesh(mesh: THREE.Object3D, item: PlacedItem): void {
+    const { w, d } = placedFootprint(item.spec, item.rotation, item.origin);
+    mesh.position.copy(footprintCenter(item.origin, w, d));
+    mesh.visible = shownOnWall(item);
   }
 
   function addItemMesh(item: PlacedItem, anim: 'pop' | 'bump' = 'pop'): void {
@@ -702,10 +711,11 @@ export function createPlacement(opts: {
   function showFineGrid(rects: { x: number; z: number; w: number; d: number }[]): void {
     const pts: number[] = [];
     const y = UNDER_TOP + 0.004;
-    const wx = (c: number) => c * CELL_SIZE - ROOM_HALF;
+    const wx = (c: number) => c * CELL_SIZE - roomHalfX();
+    const wz = (c: number) => c * CELL_SIZE - roomHalfZ();
     for (const r of rects) {
-      for (let i = 1; i < r.w; i++) pts.push(wx(r.x + i), y, wx(r.z), wx(r.x + i), y, wx(r.z + r.d));
-      for (let j = 1; j < r.d; j++) pts.push(wx(r.x), y, wx(r.z + j), wx(r.x + r.w), y, wx(r.z + j));
+      for (let i = 1; i < r.w; i++) pts.push(wx(r.x + i), y, wz(r.z), wx(r.x + i), y, wz(r.z + r.d));
+      for (let j = 1; j < r.d; j++) pts.push(wx(r.x), y, wz(r.z + j), wx(r.x + r.w), y, wz(r.z + j));
     }
     fineGrid.geometry.dispose();
     fineGrid.geometry = new THREE.BufferGeometry();
@@ -728,6 +738,8 @@ export function createPlacement(opts: {
 
   /** Le distanze di adesso: segmenti sul pavimento (in celle) con la scritta. */
   let measureList: { a: { x: number; z: number }; b: { x: number; z: number }; cm: number }[] = [];
+  /** Vero mentre si cambiano le misure della stanza: si vedono lungo i muri in fondo. */
+  let roomSizeShown = false;
 
   /**
    * Dove sta il mobile di cui mostrare le distanze: quello in mano (dove si
@@ -756,34 +768,54 @@ export function createPlacement(opts: {
     const box = measuredBox();
     if (box) {
       const { origin: o, w, d } = box;
-      const inside = o.x >= 0 && o.z >= 0 && o.x + w <= GRID_SIZE && o.z + d <= GRID_SIZE;
+      const W = roomW();
+      const D = roomD();
+      const inside = o.x >= 0 && o.z >= 0 && o.x + w <= W && o.z + d <= D;
       const add = (a: { x: number; z: number }, b: { x: number; z: number }, cells: number) => {
         if (cells > 0) measureList.push({ a, b, cm: cellsToCm(cells) });
       };
       if (inside && isWallItem(box.spec)) {
         const side = placementToSpot(o, box.rotation)?.side;
         // Appena davanti al muro (i muri davanti stanno dalla parte dell'ultima riga o colonna).
-        const inset = side === 'frontLeft' || side === 'frontRight' ? GRID_SIZE - 0.6 : 0.6;
+        const far = side === 'frontLeft' || side === 'frontRight';
         if (side && wallAlongX(side)) {
+          const inset = far ? D - 0.6 : 0.6;
           add({ x: 0, z: inset }, { x: o.x, z: inset }, o.x);
-          add({ x: o.x + w, z: inset }, { x: GRID_SIZE, z: inset }, GRID_SIZE - o.x - w);
+          add({ x: o.x + w, z: inset }, { x: W, z: inset }, W - o.x - w);
         } else if (side) {
+          const inset = far ? W - 0.6 : 0.6;
           add({ x: inset, z: 0 }, { x: inset, z: o.z }, o.z);
-          add({ x: inset, z: o.z + d }, { x: inset, z: GRID_SIZE }, GRID_SIZE - o.z - d);
+          add({ x: inset, z: o.z + d }, { x: inset, z: D }, D - o.z - d);
         }
       } else if (inside) {
         const xc = o.x + w / 2;
         const zc = o.z + d / 2;
         add({ x: 0, z: zc }, { x: o.x, z: zc }, o.x);
         add({ x: xc, z: 0 }, { x: xc, z: o.z }, o.z);
-        add({ x: o.x + w, z: zc }, { x: GRID_SIZE, z: zc }, GRID_SIZE - o.x - w);
-        add({ x: xc, z: o.z + d }, { x: xc, z: GRID_SIZE }, GRID_SIZE - o.z - d);
+        add({ x: o.x + w, z: zc }, { x: W, z: zc }, W - o.x - w);
+        add({ x: xc, z: o.z + d }, { x: xc, z: D }, D - o.z - d);
+      }
+    }
+    if (roomSizeShown) {
+      // Le misure della stanza, appena davanti ai due muri in fondo alla vista.
+      const W = roomW();
+      const D = roomD();
+      for (const side of backWalls()) {
+        const far = side === 'frontLeft' || side === 'frontRight';
+        if (wallAlongX(side)) {
+          const z = far ? D - 1.2 : 1.2;
+          measureList.push({ a: { x: 0, z }, b: { x: W, z }, cm: cellsToCm(W) });
+        } else {
+          const x = far ? W - 1.2 : 1.2;
+          measureList.push({ a: { x, z: 0 }, b: { x, z: D }, cm: cellsToCm(D) });
+        }
       }
     }
     const pts: number[] = [];
     const y = UNDER_TOP + 0.01;
-    const wx = (c: number) => c * CELL_SIZE - ROOM_HALF;
-    for (const m of measureList) pts.push(wx(m.a.x), y, wx(m.a.z), wx(m.b.x), y, wx(m.b.z));
+    const wx = (c: number) => c * CELL_SIZE - roomHalfX();
+    const wz = (c: number) => c * CELL_SIZE - roomHalfZ();
+    for (const m of measureList) pts.push(wx(m.a.x), y, wz(m.a.z), wx(m.b.x), y, wz(m.b.z));
     measureLines.geometry.dispose();
     measureLines.geometry = new THREE.BufferGeometry();
     measureLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -869,8 +901,8 @@ export function createPlacement(opts: {
         !origin ||
         origin.x + w < -2 * SUB ||
         origin.z + d < -2 * SUB ||
-        origin.x > GRID_SIZE + 2 * SUB ||
-        origin.z > GRID_SIZE + 2 * SUB;
+        origin.x > roomW() + 2 * SUB ||
+        origin.z > roomD() + 2 * SUB;
       if (!origin || tooFar) {
         g.visible = false;
         ghostSnap = true;
@@ -979,7 +1011,7 @@ export function createPlacement(opts: {
     holdOrigin = null;
     if (from.movingFrom) holdOrigin = { ...from.movingFrom.origin };
     else if (inputTouch) {
-      const spot = freeSpotNear(spec, rotation, near ?? { x: Math.floor(GRID_SIZE / 2) - SUB, z: Math.floor(GRID_SIZE / 2) - SUB });
+      const spot = freeSpotNear(spec, rotation, near ?? { x: Math.floor(roomW() / 2) - SUB, z: Math.floor(roomD() / 2) - SUB });
       holdOrigin = spot.origin;
       rotation = spot.rotation;
     }
@@ -1111,13 +1143,21 @@ export function createPlacement(opts: {
     const before = new Map<string, PlacedItem>();
     for (const item of grid.allItems()) before.set(itemKey(item), item);
 
-    for (const item of grid.loadDoc(doc)) {
+    const sizeBefore = `${roomW()}x${roomD()}`;
+    const loaded = grid.loadDoc(doc);
+    // La stanza ha cambiato misura: tutto si sposta nel mondo 3D (il centro
+    // della stanza resta nell'origine) e le cose appese ai muri davanti
+    // seguono il loro muro: si riconoscono anche solo da com'è fatto il mobile.
+    const resized = sizeBefore !== `${roomW()}x${roomD()}`;
+    const pending: PlacedItem[] = [];
+    for (const item of loaded) {
       const key = itemKey(item);
       if (key === selKey) selectedId = item.id;
       const old = before.get(key);
       const mesh = old ? meshes.get(old.id) : undefined;
       if (!old || !mesh) {
-        addItemMesh(item, 'pop');
+        if (resized) pending.push(item);
+        else addItemMesh(item, 'pop');
         continue;
       }
       before.delete(key);
@@ -1126,11 +1166,25 @@ export function createPlacement(opts: {
         // Stesso mobile, stesso posto: si tiene il modello che c'è già.
         mesh.userData.itemId = item.id;
         meshes.set(item.id, mesh);
+        if (resized) placeItemMesh(mesh, item);
       } else {
         itemsGroup.remove(mesh);
         disposeObject(mesh);
         addItemMesh(item, 'bump');
       }
+    }
+    for (const item of pending) {
+      const old = [...before.values()].find((o) => o.rotation === item.rotation && sameSpec(o.spec, item.spec) && meshes.has(o.id));
+      if (!old) {
+        addItemMesh(item, 'pop');
+        continue;
+      }
+      before.delete(itemKey(old));
+      const mesh = meshes.get(old.id)!;
+      meshes.delete(old.id);
+      mesh.userData.itemId = item.id;
+      meshes.set(item.id, mesh);
+      placeItemMesh(mesh, item);
     }
     for (const old of before.values()) removeItemMesh(old.id, true);
     if (selectedId === null) editing = false;
@@ -1764,12 +1818,17 @@ export function createPlacement(opts: {
 
     nudge,
 
+    showRoomSize(on) {
+      roomSizeShown = on;
+      updateMeasures();
+    },
+
     measures() {
       if (measureList.length === 0) return [];
       const rect = canvas.getBoundingClientRect();
       const v = new THREE.Vector3();
       return measureList.map((m) => {
-        v.set(((m.a.x + m.b.x) / 2) * CELL_SIZE - ROOM_HALF, UNDER_TOP, ((m.a.z + m.b.z) / 2) * CELL_SIZE - ROOM_HALF);
+        v.set(((m.a.x + m.b.x) / 2) * CELL_SIZE - roomHalfX(), UNDER_TOP, ((m.a.z + m.b.z) / 2) * CELL_SIZE - roomHalfZ());
         v.project(camera);
         return {
           x: rect.left + ((v.x + 1) / 2) * rect.width,

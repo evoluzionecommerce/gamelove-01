@@ -14,7 +14,7 @@
 // - verso quale muro e in che punto porta il dito o il mouse.
 // Niente disegno qui: i modelli stanno in furniture/bases/ (porta.ts, finestra.ts, quadro.ts...).
 import * as THREE from 'three';
-import { CELL_SIZE, GRID_SIZE, ROOM_HALF, WALL_HEIGHT } from './constants';
+import { CELL_SIZE, WALL_HEIGHT, roomD, roomHalfX, roomHalfZ, roomW } from './constants';
 import { findBase } from './furniture/bases';
 import { cellFootprint, rotateFootprint } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
@@ -43,8 +43,28 @@ export function wallAlongX(side: WallSide): boolean {
 }
 
 /** Vero per i muri dalla parte "alta" delle coordinate (ultima riga o colonna). */
-function farSide(side: WallSide): boolean {
+export function farSide(side: WallSide): boolean {
   return side === 'frontLeft' || side === 'frontRight';
+}
+
+/** Quanto è lungo un muro, in celle: i muri lungo x sono larghi quanto la stanza, gli altri profondi quanto lei. */
+export function wallLength(side: WallSide): number {
+  return wallAlongX(side) ? roomW() : roomD();
+}
+
+/** Quante celle ci sono "di traverso" a un muro (dal muro a quello di fronte). */
+function acrossLength(side: WallSide): number {
+  return wallAlongX(side) ? roomD() : roomW();
+}
+
+/** Metà della lunghezza del muro, in unità del mondo. */
+function halfAlong(side: WallSide): number {
+  return wallAlongX(side) ? roomHalfX() : roomHalfZ();
+}
+
+/** Metà della stanza di traverso al muro, in unità del mondo: il muro sta a ± questo. */
+function halfAcross(side: WallSide): number {
+  return wallAlongX(side) ? roomHalfZ() : roomHalfX();
 }
 
 /**
@@ -84,7 +104,7 @@ function lengthOf(spec: FurnitureSpec): number {
 export function spotToPlacement(spec: FurnitureSpec, spot: WallSpot): { origin: Cell; rotation: Rotation } {
   const rotation = ROTATION_OF[spot.side];
   const fp = rotateFootprint(cellFootprint(spec), rotation);
-  const across = farSide(spot.side) ? GRID_SIZE - (wallAlongX(spot.side) ? fp.depth : fp.width) : 0;
+  const across = farSide(spot.side) ? acrossLength(spot.side) - (wallAlongX(spot.side) ? fp.depth : fp.width) : 0;
   const origin = wallAlongX(spot.side) ? { x: spot.offset, z: across } : { x: across, z: spot.offset };
   return { origin, rotation };
 }
@@ -98,7 +118,7 @@ export function placementToSpot(origin: Cell, rotation: Rotation): WallSpot | nu
 
 /** Il posto più vicino a `offset` dove l'elemento entra tutto nella parete. */
 export function clampSpot(spec: FurnitureSpec, side: WallSide, offset: number): WallSpot {
-  const max = GRID_SIZE - lengthOf(spec);
+  const max = wallLength(side) - lengthOf(spec);
   return { side, offset: Math.min(Math.max(Math.round(offset), 0), Math.max(max, 0)) };
 }
 
@@ -128,7 +148,7 @@ export function otherWallSpots(spec: FurnitureSpec, spot: WallSpot): WallSpot[] 
 export function allSpots(spec: FurnitureSpec): WallSpot[] {
   const spots: WallSpot[] = [];
   for (const side of backWalls()) {
-    for (let offset = 0; offset <= GRID_SIZE - lengthOf(spec); offset++) spots.push({ side, offset });
+    for (let offset = 0; offset <= wallLength(side) - lengthOf(spec); offset++) spots.push({ side, offset });
   }
   return spots;
 }
@@ -156,21 +176,21 @@ export function wallCells(spec: FurnitureSpec, rotation: Rotation, floorCells: C
 }
 
 /** Vero se la cella del pavimento è nella fila contro il muro. */
-function isAgainstWall(c: Cell, side: WallSide, size: number = GRID_SIZE): boolean {
+function isAgainstWall(c: Cell, side: WallSide): boolean {
   const across = wallAlongX(side) ? c.z : c.x;
-  return across === (farSide(side) ? size - 1 : 0);
+  return across === (farSide(side) ? acrossLength(side) - 1 : 0);
 }
 
 /** Vero se è una cella di muro che esiste (una delle celle lungo il suo muro). */
-export function isWallCellInside(cell: Cell, size: number): boolean {
+export function isWallCellInside(cell: Cell): boolean {
   if (!cell.wall) return false;
   const along = wallAlongX(cell.wall) ? cell.x : cell.z;
-  return isAgainstWall(cell, cell.wall, size) && along >= 0 && along < size;
+  return isAgainstWall(cell, cell.wall) && along >= 0 && along < wallLength(cell.wall);
 }
 
 /**
  * Le aperture delle porte su ogni muro, in unità del mondo lungo il muro (da
- * -ROOM_HALF a +ROOM_HALF): sui muri bassi davanti la porta si vede come un
+ * -metà a +metà della lunghezza del muro): sui muri bassi davanti la porta si vede come un
  * varco nel muretto.
  */
 export function doorOpenings(items: { spec: FurnitureSpec; origin: Cell; rotation: Rotation }[]): Partial<Record<WallSide, [number, number][]>> {
@@ -179,7 +199,7 @@ export function doorOpenings(items: { spec: FurnitureSpec; origin: Cell; rotatio
     if (it.spec.base !== 'porta') continue;
     const spot = placementToSpot(it.origin, it.rotation);
     if (!spot) continue;
-    const from = spot.offset * CELL_SIZE - ROOM_HALF;
+    const from = spot.offset * CELL_SIZE - halfAlong(spot.side);
     (out[spot.side] ??= []).push([from, from + lengthOf(it.spec) * CELL_SIZE]);
   }
   return out;
@@ -192,31 +212,30 @@ export function doorOpenings(items: { spec: FurnitureSpec; origin: Cell; rotatio
  * - altrimenti, dal punto del pavimento, il muro in fondo più vicino.
  */
 export function wallPointOnRay(ray: THREE.Ray): { side: WallSide; along: number } {
-  const toCells = (v: number) => (v + ROOM_HALF) / CELL_SIZE;
   const back = backWalls();
   let best: { side: WallSide; along: number; t: number } | null = null;
   for (const side of back) {
     const axis = wallAlongX(side) ? 'z' : 'x';
-    const plane = farSide(side) ? ROOM_HALF : -ROOM_HALF;
+    const plane = farSide(side) ? halfAcross(side) : -halfAcross(side);
     const dir = ray.direction[axis];
     if (Math.abs(dir) < 1e-6) continue;
     const t = (plane - ray.origin[axis]) / dir;
     if (t < 0) continue;
     const hit = ray.at(t, new THREE.Vector3());
-    const along = toCells(axis === 'z' ? hit.x : hit.z);
-    const onWall = hit.y >= -0.2 && hit.y <= WALL_HEIGHT + 0.4 && along >= -0.3 && along <= GRID_SIZE + 0.3;
+    const along = ((axis === 'z' ? hit.x : hit.z) + halfAlong(side)) / CELL_SIZE;
+    const onWall = hit.y >= -0.2 && hit.y <= WALL_HEIGHT + 0.4 && along >= -0.3 && along <= wallLength(side) + 0.3;
     if (onWall && (!best || t < best.t)) best = { side, along, t };
   }
   if (best) return { side: best.side, along: best.along };
 
   const ground = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-  if (!ground) return { side: back[0], along: GRID_SIZE / 2 };
-  const x = toCells(ground.x);
-  const z = toCells(ground.z);
+  if (!ground) return { side: back[0], along: wallLength(back[0]) / 2 };
+  const x = (ground.x + roomHalfX()) / CELL_SIZE;
+  const z = (ground.z + roomHalfZ()) / CELL_SIZE;
   // Distanza (in celle) dal punto a ciascun muro in fondo: vince il più vicino.
   const distance = (side: WallSide) => {
     const across = wallAlongX(side) ? z : x;
-    return farSide(side) ? GRID_SIZE - across : across;
+    return farSide(side) ? acrossLength(side) - across : across;
   };
   const side = distance(back[0]) <= distance(back[1]) ? back[0] : back[1];
   return { side, along: wallAlongX(side) ? x : z };

@@ -10,7 +10,7 @@
 // Per zoom e spostamento la telecamera non si muove: cambia solo il "riquadro"
 // che inquadra (camera ortografica), quindi la vista isometrica resta identica.
 import * as THREE from 'three';
-import { FLOOR_THICKNESS, ROOM_HALF, WALL_HEIGHT, WALL_THICKNESS } from './constants';
+import { FLOOR_THICKNESS, WALL_HEIGHT, WALL_THICKNESS, onRoomSize, roomHalfX, roomHalfZ } from './constants';
 import { quarterAngle, quarterOf, setViewQuarter, viewQuarter } from './orbit';
 
 /** Spazio occupato dall'interfaccia ai quattro lati dello schermo, in pixel. */
@@ -61,24 +61,32 @@ const TURN_TIME = 0.5;
 
 export function createView(camera: THREE.OrthographicCamera, container: HTMLElement, lights?: THREE.Object3D): View {
   // Ingombro della stanza come lo vede la telecamera (x a destra, y in alto).
-  // Contano il pavimento (con il suo spessore) e la cima delle due pareti.
-  camera.updateMatrixWorld();
-  const inv = camera.matrixWorldInverse;
-  const H = ROOM_HALF;
-  const back = -ROOM_HALF - WALL_THICKNESS;
-  const corners: [number, number, number][] = [];
-  for (const x of [back, H]) for (const z of [back, H]) for (const y of [-FLOOR_THICKNESS, 0]) corners.push([x, y, z]);
-  corners.push([back, WALL_HEIGHT + 0.1, back], [H, WALL_HEIGHT + 0.1, back], [back, WALL_HEIGHT + 0.1, H]);
-  const room = new THREE.Box2();
-  const v = new THREE.Vector3();
-  for (const [x, y, z] of corners) {
-    v.set(x, y, z).applyMatrix4(inv);
-    room.expandByPoint(new THREE.Vector2(v.x, v.y));
+  // Contano il pavimento (con il suo spessore, e i muri tutto intorno) e la
+  // cima dei muri. Si ricalcola quando la telecamera gira (la stanza può essere
+  // rettangolare: da un altro lato ha un'altra forma) e quando cambia misura.
+  const roomCenter = new THREE.Vector2();
+  const roomSize = new THREE.Vector2(1, 1);
+  function measureRoom(): void {
+    const inv = camera.matrixWorldInverse;
+    // L'angolo più vicino alla telecamera: lì i muri sono bassi e lo spessore dei muri non si vede.
+    const nx = Math.sign(camera.position.x) || 1;
+    const nz = Math.sign(camera.position.z) || 1;
+    const room = new THREE.Box2();
+    const v = new THREE.Vector3();
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const x = sx * (roomHalfX() + (sx === nx ? 0 : WALL_THICKNESS));
+        const z = sz * (roomHalfZ() + (sz === nz ? 0 : WALL_THICKNESS));
+        const ys = sx === nx && sz === nz ? [-FLOOR_THICKNESS, 0] : [-FLOOR_THICKNESS, 0, WALL_HEIGHT + 0.1];
+        for (const y of ys) {
+          v.set(x, y, z).applyMatrix4(inv);
+          room.expandByPoint(new THREE.Vector2(v.x, v.y));
+        }
+      }
+    }
+    room.getCenter(roomCenter);
+    room.getSize(roomSize);
   }
-  // Girando la vista di un quarto la stanza (che è quadrata) si vede con lo
-  // stesso ingombro: questi valori restano buoni per tutti e quattro i lati.
-  const roomCenter = room.getCenter(new THREE.Vector2());
-  const roomSize = room.getSize(new THREE.Vector2());
 
   // ---------- Il giro intorno alla stanza ----------
   const Y = new THREE.Vector3(0, 1, 0);
@@ -92,6 +100,7 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
     camera.lookAt(LOOK_AT);
     camera.updateMatrixWorld();
     if (lights) lights.rotation.y = angle;
+    measureRoom();
   }
   placeCamera();
 
@@ -187,6 +196,14 @@ export function createView(camera: THREE.OrthographicCamera, container: HTMLElem
     apply();
     if (focusBox) goal = focusGoal(focusBox);
   }
+
+  // La stanza cambia misura: entra di nuovo intera (zoom e spostamento restano).
+  onRoomSize(() => {
+    measureRoom();
+    clampPan(pan);
+    apply();
+    if (focusBox) goal = focusGoal(focusBox);
+  });
 
   return {
     update(dt) {

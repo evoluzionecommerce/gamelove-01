@@ -18,7 +18,7 @@ import { HOME_SHADE, PALETTE, SHADES, paletteColor, paletteCss, shadeOf, type Hu
 import type { EditInfo, MeasureLabel, Placement, PlacementState } from './placement';
 import type { Insets } from './view';
 import { isWallItem } from './walls';
-import { MODULE_CM } from './constants';
+import { CELL_CM, MODULE_CM, ROOM_MAX_CELLS, ROOM_MIN_CELLS, roomD, roomW } from './constants';
 
 // ---------- Icone della barra delle azioni (disegnate da codice) ----------
 
@@ -126,9 +126,21 @@ export interface UI {
   insets(): Insets;
   /** Avvisa quando quello spazio può essere cambiato (cassetti, pannello, misura della finestra). */
   onLayout(listener: () => void): void;
+  /** Apre o chiude il pannello "Misure della stanza". */
+  toggleRoomSize(): void;
 }
 
-export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
+/** Cosa sa fare il pannello "Misure della stanza" (lo collega main.ts). */
+export interface RoomSizeActions {
+  /** Cambia le misure (in celle da 10 cm). Restituisce quanti mobili sono andati nel Deposito per farlo. */
+  resize(width: number, depth: number): number;
+  /** Il pannello si chiude: la serie di cambi di misura è finita (un passo solo per annulla). */
+  end(): void;
+  /** Ricomincia con una stanza vuota (sul telefono il pulsante sta qui, non nella barra in alto). */
+  newRoom(): void;
+}
+
+export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSize: RoomSizeActions): UI {
   const thumbnailer = createThumbnailer();
   const compactQuery = window.matchMedia(COMPACT_MEDIA);
   const sidePanelQuery = window.matchMedia(SIDE_PANEL_MEDIA);
@@ -347,8 +359,11 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   dockDepot.appendChild(dockCount);
   document.body.appendChild(dock);
 
+  /** Aprendo un cassetto si chiude il pannello delle misure (sul telefono stanno nello stesso posto). */
+  let closeRoomPanel = () => {};
   function openDrawer(which: Drawer): void {
     drawer = which;
+    if (which) closeRoomPanel();
     if (which === 'shop') showTab(openTab === depotIndex ? lastShopTab : openTab);
     if (which === 'depot') {
       if (openTab !== depotIndex) lastShopTab = openTab;
@@ -384,6 +399,13 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   // ---------- Barra di icone del mobile selezionato e pannello "Modifica" ----------
   const actions = createActionBar(placement);
   const panel = createCustomPanel(placement, thumbnailer);
+  // ---------- Misure della stanza ----------
+  const roomPanel = createRoomSizePanel(placement, roomSize, () => {
+    closeDrawer();
+    setHelpOpen(false);
+    notifyLayout();
+  });
+  closeRoomPanel = () => roomPanel.close();
   // ---------- Spostamento fine (10 cm) e distanze dai muri in cm ----------
   const nudgePad = createNudgePad(placement);
   const measureLabels = createMeasureLabels();
@@ -415,7 +437,10 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   let wasEditing = false;
   placement.onChange((state) => {
     // Aprendo il pannello "Modifica" i cassetti si chiudono (stanno nello stesso posto).
-    if (state.editing && !wasEditing) closeDrawer();
+    if (state.editing && !wasEditing) {
+      closeDrawer();
+      roomPanel.close();
+    }
     wasEditing = !!state.editing;
     document.body.classList.toggle('has-tool', state.tool !== 'idle');
     toolbar.update(state);
@@ -460,9 +485,10 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     let right = 12 + sr;
     if (compactQuery.matches) {
       bottom = dock.offsetHeight + 8;
-      if (panel.shown()) {
-        if (sidePanelQuery.matches) right = panel.el.offsetWidth + 20 + sr;
-        else bottom = Math.max(bottom, panel.el.offsetHeight + 8);
+      for (const p of [panel, roomPanel]) {
+        if (!p.shown()) continue;
+        if (sidePanelQuery.matches) right = p.el.offsetWidth + 20 + sr;
+        else bottom = Math.max(bottom, p.el.offsetHeight + 8);
       }
     } else {
       bottom = H - bar.getBoundingClientRect().top + 8;
@@ -472,7 +498,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   }
 
   const observer = new ResizeObserver(() => notifyLayout());
-  for (const el of [bar, dock, panel.el]) observer.observe(el);
+  for (const el of [bar, dock, panel.el, roomPanel.el]) observer.observe(el);
   compactQuery.addEventListener('change', () => {
     closeDrawer();
     notifyLayout();
@@ -489,7 +515,216 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     onLayout(listener) {
       layoutListeners.push(listener);
     },
+    toggleRoomSize() {
+      if (roomPanel.shown()) roomPanel.close();
+      else roomPanel.open();
+    },
   };
+}
+
+// ---------- Pannello "Misure della stanza" ----------
+// Larghezza e profondità in cm, a passi di 10 cm: − e + (tenendo premuto
+// continua), oppure si scrive il numero. Qualche misura pronta per fare
+// prima. Intanto lungo i muri in fondo si vedono le misure (placement.ts).
+// Sul telefono è un cassetto dal basso, su desktop sta in alto a destra
+// (come il pannello "Modifica", di cui prende l'aspetto).
+
+interface RoomSizePanel {
+  el: HTMLElement;
+  open(): void;
+  close(): void;
+  shown(): boolean;
+}
+
+/** Misure pronte, in cm (larghezza x profondità). */
+const ROOM_PRESETS: { label: string; w: number; d: number }[] = [
+  { label: 'Piccola', w: 300, d: 350 },
+  { label: 'Media', w: 400, d: 450 },
+  { label: 'Grande', w: 500, d: 600 },
+  { label: 'Iniziale', w: 640, d: 640 },
+];
+
+function createRoomSizePanel(placement: Placement, actions: RoomSizeActions, onToggle: () => void): RoomSizePanel {
+  const el = document.createElement('div');
+  el.className = 'custom room-size';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Misure della stanza');
+  const minCm = ROOM_MIN_CELLS * CELL_CM;
+  const maxCm = ROOM_MAX_CELLS * CELL_CM;
+  el.innerHTML = `
+    <div class="custom-head">
+      <div>
+        <div class="custom-name">Misure della stanza</div>
+        <div class="custom-sub">Da ${minCm} a ${maxCm} cm, a passi di 10 cm</div>
+      </div>
+      <button class="custom-close" data-close title="Chiudi (Esc)" aria-label="Chiudi">×</button>
+    </div>
+    <div class="size-rows"></div>
+    <div class="custom-row">
+      <div class="custom-label">Misure pronte</div>
+      <div class="chips size-presets"></div>
+    </div>
+    <div class="custom-note size-note"></div>
+    <button class="custom-reset size-new">Nuova stanza: ricomincia da capo</button>`;
+  const rows = el.querySelector<HTMLDivElement>('.size-rows')!;
+  const presets = el.querySelector<HTMLDivElement>('.size-presets')!;
+  const note = el.querySelector<HTMLDivElement>('.size-note')!;
+  const DEFAULT_NOTE = 'Se un mobile non entra più, finisce nel Deposito. Annulla rimette tutto com’era.';
+
+  let shown = false;
+  /** Mobili finiti nel Deposito in questa serie di cambi (per dirlo). */
+  let storedNow = 0;
+
+  const size = () => ({ w: roomW(), d: roomD() });
+  function apply(w: number, d: number): void {
+    if (w === roomW() && d === roomD()) return;
+    storedNow = actions.resize(w, d);
+    refresh();
+  }
+
+  // Una riga per lato: − , il numero (si può scrivere), cm, +.
+  const fields: { input: HTMLInputElement; get(): number }[] = [];
+  const sides: { label: string; axis: 'w' | 'd' }[] = [
+    { label: 'Larghezza', axis: 'w' },
+    { label: 'Profondità', axis: 'd' },
+  ];
+  for (const { label, axis } of sides) {
+    const row = document.createElement('div');
+    row.className = 'custom-row size-row';
+    row.innerHTML = `
+      <div class="custom-label">${label}</div>
+      <div class="size-ctrl">
+        <button class="size-step" data-step="-1" aria-label="${label}: 10 cm in meno" title="10 cm in meno">−</button>
+        <label class="size-value"><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" aria-label="${label} in cm"><span>cm</span></label>
+        <button class="size-step" data-step="1" aria-label="${label}: 10 cm in più" title="10 cm in più">+</button>
+      </div>`;
+    rows.appendChild(row);
+    const input = row.querySelector('input')!;
+    const get = () => (axis === 'w' ? roomW() : roomD());
+    fields.push({ input, get });
+    const step = (dir: number) => {
+      const s = size();
+      const next = Math.min(Math.max(get() + dir, ROOM_MIN_CELLS), ROOM_MAX_CELLS);
+      apply(axis === 'w' ? next : s.w, axis === 'd' ? next : s.d);
+    };
+    let timer: number | undefined;
+    const stop = () => {
+      window.clearTimeout(timer);
+      window.clearInterval(timer);
+      timer = undefined;
+    };
+    for (const btn of row.querySelectorAll<HTMLButtonElement>('.size-step')) {
+      const dir = Number(btn.dataset.step);
+      // Tenendo premuto: un passo subito, poi dopo un attimo tanti passi di fila.
+      btn.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        stop();
+        step(dir);
+        timer = window.setTimeout(() => {
+          timer = window.setInterval(() => step(dir), 80);
+        }, 380);
+      });
+      for (const ev of ['pointerup', 'pointerleave', 'pointercancel'] as const) btn.addEventListener(ev, stop);
+      btn.addEventListener('click', (event) => {
+        if (event.detail === 0) step(dir); // da tastiera
+      });
+    }
+    // Scrivendo il numero: vale quando si conferma (Invio) o si esce dalla casella.
+    const commit = () => {
+      const cm = Number(input.value.replace(/[^0-9]/g, ''));
+      if (!input.value.trim() || !Number.isFinite(cm)) {
+        refresh();
+        return;
+      }
+      const cells = Math.min(Math.max(Math.round(cm / CELL_CM), ROOM_MIN_CELLS), ROOM_MAX_CELLS);
+      const s = size();
+      apply(axis === 'w' ? cells : s.w, axis === 'd' ? cells : s.d);
+      refresh();
+    };
+    input.addEventListener('change', commit);
+    input.addEventListener('blur', commit);
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('keydown', (event) => {
+      // La tastiera qui scrive il numero: niente scorciatoie del gioco.
+      event.stopPropagation();
+      if (event.key === 'Enter') {
+        commit();
+        input.blur();
+      } else if (event.key === 'Escape') {
+        refresh();
+        input.blur();
+      }
+    });
+  }
+
+  const presetButtons = ROOM_PRESETS.map((p) => {
+    const btn = document.createElement('button');
+    btn.className = 'chip';
+    btn.innerHTML = `${p.label}<small>${p.w}×${p.d}</small>`;
+    btn.title = `${p.label}: ${p.w} x ${p.d} cm`;
+    btn.addEventListener('click', () => apply(p.w / CELL_CM, p.d / CELL_CM));
+    presets.appendChild(btn);
+    return { btn, w: p.w / CELL_CM, d: p.d / CELL_CM };
+  });
+
+  function refresh(): void {
+    for (const f of fields) {
+      if (document.activeElement !== f.input) f.input.value = String(f.get() * CELL_CM);
+    }
+    for (const b of el.querySelectorAll<HTMLButtonElement>('.size-step')) {
+      const get = fields[[...rows.children].indexOf(b.closest('.size-row')!)].get;
+      const dir = Number(b.dataset.step);
+      b.disabled = dir < 0 ? get() <= ROOM_MIN_CELLS : get() >= ROOM_MAX_CELLS;
+    }
+    for (const p of presetButtons) p.btn.classList.toggle('active', p.w === roomW() && p.d === roomD());
+    note.textContent =
+      storedNow > 0
+        ? `${storedNow === 1 ? 'Un mobile non entrava: è' : `${storedNow} mobili non entravano: sono`} nel Deposito. Allargando di nuovo torna${storedNow === 1 ? '' : 'no'} al ${storedNow === 1 ? 'suo' : 'loro'} posto.`
+        : DEFAULT_NOTE;
+  }
+
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && shown) {
+      event.stopImmediatePropagation();
+      close();
+    }
+  };
+
+  function open(): void {
+    if (shown) return;
+    // Si cambia la stanza a mani libere: quello che hai in mano torna giù, niente selezione.
+    placement.putBackMoving();
+    placement.cancel();
+    placement.deselect();
+    shown = true;
+    storedNow = 0;
+    refresh();
+    el.classList.add('show');
+    document.body.classList.add('room-size-open');
+    placement.showRoomSize(true);
+    window.addEventListener('keydown', onKey, true);
+    onToggle();
+  }
+
+  function close(): void {
+    if (!shown) return;
+    shown = false;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    el.classList.remove('show');
+    document.body.classList.remove('room-size-open');
+    placement.showRoomSize(false);
+    window.removeEventListener('keydown', onKey, true);
+    actions.end();
+    onToggle();
+  }
+
+  el.querySelector('[data-close]')!.addEventListener('click', close);
+  el.querySelector('.size-new')!.addEventListener('click', () => {
+    close();
+    actions.newRoom();
+  });
+  document.body.appendChild(el);
+  return { el, open, close, shown: () => shown };
 }
 
 /**
@@ -1200,6 +1435,8 @@ export interface MemoryBarActions {
   /** Gira la vista di un quarto intorno alla stanza (per vedere e arredare gli altri muri). */
   turnLeft(): void;
   turnRight(): void;
+  /** Apre o chiude il pannello con le misure della stanza. */
+  roomSize(): void;
   /** Passa al modo "Guarda": telecamera bassa, con la prospettiva. */
   look(): void;
 }
@@ -1224,6 +1461,8 @@ const ICON_CENTER = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden
 const ICON_ZOOM_IN = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M10.5 7.8v5.4M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const ICON_ZOOM_OUT = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const ICON_LOOK = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="${paletteCss('blu~1')}" stroke="currentColor" stroke-width="1.8"/></svg>`;
+/** Misure della stanza: il pavimento visto dall'alto con le frecce delle misure. */
+const ICON_ROOM_SIZE = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="7" y="7" width="13" height="13" rx="1.5" fill="${paletteCss('blu~1')}" stroke="currentColor" stroke-width="1.8"/><path d="M7 3.5h13M7 2v3M20 2v3M3.5 7v13M2 7h3M2 20h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 const ICON_NEW = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M13 11v6 M10 14h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1 0)"/></svg>`;
 
 export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
@@ -1246,7 +1485,9 @@ export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
   const sep = document.createElement('span');
   sep.className = 'mem-sep';
   bar.appendChild(sep);
-  makeButton(ICON_NEW, 'Nuova stanza', 'Ricomincia con una stanza vuota', actions.newRoom);
+  // Sul telefono "Nuova stanza" sta nel pannello delle misure (in alto non c'è posto per tutti).
+  makeButton(ICON_NEW, 'Nuova stanza', 'Ricomincia con una stanza vuota', actions.newRoom).classList.add('mem-new');
+  makeButton(ICON_ROOM_SIZE, 'Misure', 'Misure della stanza: larghezza e profondità in cm', actions.roomSize).classList.add('mem-size');
   const sep2 = document.createElement('span');
   sep2.className = 'mem-sep';
   bar.appendChild(sep2);

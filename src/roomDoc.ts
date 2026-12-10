@@ -1,9 +1,9 @@
 // Il "documento stanza": tutta la stanza scritta come semplice testo (JSON).
 // È quello che si salva nel browser e quello che l'annulla/ripeti si ricorda.
 // Contiene SOLO ciò che serve a ricostruire la stanza: i mobili (com'è fatto
-// ciascuno, posizione e rotazione), i colori di pavimento e pareti e la misura
-// della griglia. Niente geometria, niente stato "di passaggio" (es. il mobile in mano).
-import { DEFAULT_ROOM_COLORS, GRID_SIZE, SUB } from './constants';
+// ciascuno, posizione e rotazione), i colori di pavimento e pareti e le misure
+// della stanza. Niente geometria, niente stato "di passaggio" (es. il mobile in mano).
+import { DEFAULT_ROOM_COLORS, DEFAULT_ROOM_CELLS, SUB, clampRoomCells, roomD, roomW } from './constants';
 import { isRotation, type RoomColors, type Rotation, type Surface } from './grid';
 import { toPaletteId, type PaletteId } from './palette';
 import { normalizeSpec } from './furniture/spec';
@@ -31,8 +31,12 @@ import type { FurnitureSpec } from './furniture/types';
  *   Con i quattro muri (stessa versione) `colors` ha in più `wallFrontLeft` e
  *   `wallFrontRight`: le stanze che non li hanno prendono i colori di partenza;
  *   le cose a parete possono avere anche le rotazioni 2 e 4 (muri davanti).
+ * - Versione 7 (misure della stanza a scelta): al posto di `gridSize` (la
+ *   stanza era quadrata) ci sono `width` (larghezza, lungo x) e `depth`
+ *   (profondità, lungo z), in celle da 10 cm. Le stanze di prima diventano
+ *   quadrate con il lato di `gridSize` (640 x 640 cm).
  */
-export const ROOM_DOC_VERSION = 6;
+export const ROOM_DOC_VERSION = 7;
 
 /** Un mobile nel documento: com'è fatto, più dove sta. */
 export interface RoomDocItem extends FurnitureSpec {
@@ -44,19 +48,24 @@ export interface RoomDocItem extends FurnitureSpec {
 
 export interface RoomDoc {
   version: typeof ROOM_DOC_VERSION;
-  gridSize: number;
+  /** Larghezza (lungo x) e profondità (lungo z) della stanza, in celle da 10 cm. */
+  width: number;
+  depth: number;
   colors: RoomColors;
   items: RoomDocItem[];
   /** Il Deposito: i mobili riposti (il più recente per primo), solo le loro scelte. */
   storage: FurnitureSpec[];
 }
 
-/** Una stanza vuota con i colori di partenza. */
+/**
+ * Una stanza vuota con i colori di partenza. Le misure restano quelle di
+ * adesso (chi ha misurato la sua stanza vera, ricominciando la ritrova uguale).
+ */
 export function emptyRoomDoc(): RoomDoc {
-  return { version: ROOM_DOC_VERSION, gridSize: GRID_SIZE, colors: { ...DEFAULT_ROOM_COLORS }, items: [], storage: [] };
+  return { version: ROOM_DOC_VERSION, width: roomW(), depth: roomD(), colors: { ...DEFAULT_ROOM_COLORS }, items: [], storage: [] };
 }
 
-/** Vero se la stanza è vuota e con i colori di partenza (non c'è niente da perdere). */
+/** Vero se la stanza è vuota e con i colori di partenza (non c'è niente da perdere; le misure non contano). */
 export function isPristine(doc: RoomDoc): boolean {
   const d = DEFAULT_ROOM_COLORS;
   return (
@@ -138,14 +147,17 @@ function specFromV2(raw: Record<string, unknown>): FurnitureSpec | null {
 export function parseRoomDoc(data: unknown): RoomDoc | null {
   if (!isObject(data)) return null;
   const version = data.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== ROOM_DOC_VERSION) return null;
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== ROOM_DOC_VERSION) return null;
   const readSpec = version === 1 ? specFromV1 : specFromV2;
   const upgrade = version >= 3 ? (spec: FurnitureSpec) => spec : upgradeSimpleBase;
   // Prima della versione 5 la posizione era in moduli da 80 cm: ora in celle da 10 cm.
   const scale = version >= 5 ? 1 : SUB;
   // Prima della versione 6 la rotazione era in quarti di giro: ora in ottavi.
   const turn = version >= 6 ? 1 : 2;
-  const gridSize = isWholeNumber(data.gridSize) && data.gridSize > 0 ? data.gridSize * scale : GRID_SIZE;
+  // Fino alla versione 6 la stanza era quadrata (`gridSize`); dalla 7 larghezza e profondità.
+  const side = (value: unknown) => (isWholeNumber(value) && value > 0 ? clampRoomCells(value) : DEFAULT_ROOM_CELLS);
+  const width = version >= 7 ? side(data.width) : side(isWholeNumber(data.gridSize) ? data.gridSize * scale : undefined);
+  const depth = version >= 7 ? side(data.depth) : width;
 
   const colors: RoomColors = { ...DEFAULT_ROOM_COLORS };
   if (isObject(data.colors)) {
@@ -183,7 +195,7 @@ export function parseRoomDoc(data: unknown): RoomDoc | null {
     }
   }
 
-  return { version: ROOM_DOC_VERSION, gridSize, colors, items, storage };
+  return { version: ROOM_DOC_VERSION, width, depth, colors, items, storage };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

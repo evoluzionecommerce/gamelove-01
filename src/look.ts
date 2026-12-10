@@ -8,7 +8,7 @@
 //   (classe `looking` sul body, vedi style.css) e resta solo "Costruisci".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ROOM_HALF } from './constants';
+import { roomHalfX, roomHalfZ } from './constants';
 import { viewQuarter } from './orbit';
 
 export interface Look {
@@ -66,9 +66,8 @@ export function createLook(container: HTMLElement, onExit: () => void): Look {
   // Il punto guardato resta dentro la stanza.
   controls.addEventListener('change', () => {
     const t = controls.target;
-    const lim = ROOM_HALF - 0.3;
-    t.x = THREE.MathUtils.clamp(t.x, -lim, lim);
-    t.z = THREE.MathUtils.clamp(t.z, -lim, lim);
+    t.x = THREE.MathUtils.clamp(t.x, -roomHalfX() + 0.3, roomHalfX() - 0.3);
+    t.z = THREE.MathUtils.clamp(t.z, -roomHalfZ() + 0.3, roomHalfZ() - 0.3);
     t.y = THREE.MathUtils.clamp(t.y, 0.3, 2.4);
   });
 
@@ -81,7 +80,7 @@ export function createLook(container: HTMLElement, onExit: () => void): Look {
   function fitDistance(): number {
     const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
     const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
-    const need = ROOM_HALF * 1.25;
+    const need = Math.max(roomHalfX(), roomHalfZ()) * 1.25;
     return THREE.MathUtils.clamp(need / Math.tan(Math.min(halfV, halfH)), 9, 24);
   }
 

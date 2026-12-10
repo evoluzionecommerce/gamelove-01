@@ -5,10 +5,10 @@ import { createStage } from './scene';
 import { createView } from './view';
 import { createLook } from './look';
 import { createRoom } from './room';
-import { Grid, SURFACES, type RoomColors } from './grid';
+import { Grid, SURFACES, resizeDoc, type RoomColors } from './grid';
 import { createPlacement } from './placement';
 import { confirmDialog, createMemoryBar, createUI } from './ui';
-import { emptyRoomDoc, isPristine } from './roomDoc';
+import { emptyRoomDoc, isPristine, type RoomDoc } from './roomDoc';
 import { History } from './history';
 import { createAutosave, loadRoom } from './storage';
 import { createRedrawGate } from './redraw';
@@ -47,7 +47,7 @@ const placement = createPlacement({
 });
 
 // Barra del catalogo, tavolozza dei colori, barra di icone, pannello e istruzioni.
-const ui = createUI(placement, renderer.domElement);
+const ui = createUI(placement, renderer.domElement, { resize: resizeRoom, end: endResize, newRoom: () => void newRoom() });
 
 // Lo spazio libero per la stanza: lo schermo meno le barre dell'interfaccia.
 ui.onLayout(() => view.setInsets(ui.insets()));
@@ -94,6 +94,7 @@ const memoryBar = createMemoryBar({
   zoomOut: () => view.zoomBy(1 / 1.4),
   turnLeft: () => view.turn(TURN_LEFT),
   turnRight: () => view.turn(TURN_RIGHT),
+  roomSize: () => ui.toggleRoomSize(),
   look: () => {
     // Si guarda a mani libere: quello che hai in mano torna giù, niente selezione.
     placement.putBackMoving();
@@ -108,6 +109,7 @@ onResize(); // ora che tutte le barre ci sono, la stanza si sistema nello spazio
 
 /** Dopo ogni cambiamento: un passo nella cronologia e un salvataggio (con calma). */
 function remember(): void {
+  endResize();
   updateWalls();
   const doc = grid.toDoc();
   if (!history.record(doc)) return;
@@ -118,6 +120,7 @@ function remember(): void {
 function undo(): void {
   // A metà di uno spostamento, "annulla" vuol dire: rimettilo dov'era.
   if (placement.putBackMoving()) return;
+  endResize();
   const doc = history.undo();
   if (!doc) return;
   placement.applyDoc(doc);
@@ -127,6 +130,7 @@ function undo(): void {
 }
 
 function redo(): void {
+  endResize();
   const doc = history.redo();
   if (!doc) return;
   placement.applyDoc(doc);
@@ -149,6 +153,37 @@ async function newRoom(): Promise<void> {
 }
 
 placement.onRoomChange(remember);
+
+// ---------- Misure della stanza (pannello in ui.ts) ----------
+// Una serie di + e − (o di misure scritte) parte sempre dalla stanza com'era
+// all'inizio della serie: se un mobile non entra va nel Deposito, ma
+// allargando di nuovo torna al suo posto. Per annulla la serie è un passo solo.
+let resizeBase: RoomDoc | null = null;
+let resizeRecorded = false;
+
+function resizeRoom(width: number, depth: number): number {
+  if (!resizeBase) {
+    placement.putBackMoving();
+    placement.cancel();
+    placement.deselect();
+    resizeBase = grid.toDoc();
+    resizeRecorded = false;
+  }
+  const { doc, stored } = resizeDoc(resizeBase, width, depth);
+  placement.applyDoc(doc);
+  updateWalls();
+  const now = grid.toDoc();
+  if (!resizeRecorded) resizeRecorded = history.record(now);
+  else if (history.amend(now) === 'erased') resizeRecorded = false;
+  autosave.schedule(now);
+  memoryBar.update(history.canUndo, history.canRedo);
+  return stored;
+}
+
+function endResize(): void {
+  resizeBase = null;
+  resizeRecorded = false;
+}
 
 // Q e W girano la stanza (come i pulsanti nella barra della vista).
 window.addEventListener('keydown', (event) => {

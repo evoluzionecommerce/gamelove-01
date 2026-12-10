@@ -19,17 +19,73 @@ export const SUB = MODULE_CM / CELL_CM;
 /** Ogni quante celle si disegna una riga sul pavimento (50 cm). */
 export const GRID_LINE_EVERY = 50 / CELL_CM;
 
-/** Lato della stanza in moduli (unità del mondo). */
+/** Lato della stanza di partenza in moduli (unità del mondo): 8 moduli = 640 cm. */
 export const ROOM_UNITS = 8;
 
-/** Numero di celle per lato (la stanza è GRID_SIZE x GRID_SIZE celle da 10 cm). */
-export const GRID_SIZE = ROOM_UNITS * SUB;
+/** Celle per lato della stanza di partenza (640 cm = 64 celle da 10 cm). */
+export const DEFAULT_ROOM_CELLS = ROOM_UNITS * SUB;
 
 /** Lato di una cella in unità del mondo 3D. */
 export const CELL_SIZE = 1 / SUB;
 
-/** Metà della larghezza della stanza: utile per posizionare pareti e bordi. */
-export const ROOM_HALF = ROOM_UNITS / 2;
+// ---------- Misure della stanza (si scelgono: larghezza e profondità) ----------
+// La stanza è un rettangolo di `roomW()` x `roomD()` celle da 10 cm, con il
+// centro nell'origine del mondo 3D. La larghezza corre lungo x (il muro
+// "right" della vista di partenza), la profondità lungo z (il muro "left").
+// La cella (0, 0) è l'angolo tra i due muri in fondo della vista di partenza:
+// quando la stanza cambia misura, si allungano o si accorciano i lati davanti.
+// Le misure vere stanno nel documento stanza (grid.ts le imposta caricandolo).
+
+/** La stanza più piccola e più grande che si può scegliere, in celle da 10 cm. */
+export const ROOM_MIN_CELLS = 200 / CELL_CM;
+export const ROOM_MAX_CELLS = 1000 / CELL_CM;
+
+let roomWidthCells = DEFAULT_ROOM_CELLS;
+let roomDepthCells = DEFAULT_ROOM_CELLS;
+
+/** Larghezza della stanza in celle (lungo x). */
+export function roomW(): number {
+  return roomWidthCells;
+}
+/** Profondità della stanza in celle (lungo z). */
+export function roomD(): number {
+  return roomDepthCells;
+}
+/** Metà della larghezza, in unità del mondo: i muri lungo z stanno a ±roomHalfX(). */
+export function roomHalfX(): number {
+  return (roomWidthCells * CELL_SIZE) / 2;
+}
+/** Metà della profondità, in unità del mondo: i muri lungo x stanno a ±roomHalfZ(). */
+export function roomHalfZ(): number {
+  return (roomDepthCells * CELL_SIZE) / 2;
+}
+
+/** Una misura valida per un lato della stanza: celle intere, tra il minimo e il massimo. */
+export function clampRoomCells(cells: number): number {
+  const n = Math.round(cells);
+  return Number.isFinite(n) ? Math.min(Math.max(n, ROOM_MIN_CELLS), ROOM_MAX_CELLS) : DEFAULT_ROOM_CELLS;
+}
+
+const roomSizeListeners: (() => void)[] = [];
+
+/**
+ * Cambia le misure della stanza (in celle). Avvisa chi disegna solo se sono
+ * cambiate davvero (e se `notify` non è false: serve per provare dei posti
+ * con altre misure senza ridisegnare niente).
+ */
+export function setRoomCells(width: number, depth: number, notify = true): void {
+  const w = clampRoomCells(width);
+  const d = clampRoomCells(depth);
+  if (w === roomWidthCells && d === roomDepthCells) return;
+  roomWidthCells = w;
+  roomDepthCells = d;
+  if (notify) for (const l of roomSizeListeners) l();
+}
+
+/** Avvisa quando la stanza cambia misura (pavimento, muri e vista si rifanno). */
+export function onRoomSize(listener: () => void): void {
+  roomSizeListeners.push(listener);
+}
 
 /** Da celle a centimetri. */
 export function cellsToCm(cells: number): number {
@@ -77,13 +133,13 @@ export const COLORS = {
 export const POP_DURATION = 0.28;
 
 /**
- * Converte una cella della griglia (colonna x, riga z, da 0 a GRID_SIZE-1)
+ * Converte una cella della griglia (colonna x da 0 a roomW()-1, riga z da 0 a roomD()-1)
  * nella posizione del suo centro nel mondo 3D.
  */
 export function cellToWorld(x: number, z: number): { x: number; z: number } {
   return {
-    x: (x + 0.5) * CELL_SIZE - ROOM_HALF,
-    z: (z + 0.5) * CELL_SIZE - ROOM_HALF,
+    x: (x + 0.5) * CELL_SIZE - roomHalfX(),
+    z: (z + 0.5) * CELL_SIZE - roomHalfZ(),
   };
 }
 
@@ -92,8 +148,8 @@ export function cellToWorld(x: number, z: number): { x: number; z: number } {
  * Restituisce null se il punto è fuori dalla stanza.
  */
 export function worldToCell(wx: number, wz: number): { x: number; z: number } | null {
-  const x = Math.floor((wx + ROOM_HALF) / CELL_SIZE);
-  const z = Math.floor((wz + ROOM_HALF) / CELL_SIZE);
-  if (x < 0 || z < 0 || x >= GRID_SIZE || z >= GRID_SIZE) return null;
+  const x = Math.floor((wx + roomHalfX()) / CELL_SIZE);
+  const z = Math.floor((wz + roomHalfZ()) / CELL_SIZE);
+  if (x < 0 || z < 0 || x >= roomW() || z >= roomD()) return null;
   return { x, z };
 }

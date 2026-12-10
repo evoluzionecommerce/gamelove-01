@@ -1,12 +1,12 @@
 // Lo stato della griglia: quali celle sono occupate e da cosa.
 // Qui ci sono SOLO dati, niente disegno: la grafica legge questo stato
 // ma non lo decide.
-import { DEFAULT_ROOM_COLORS, GRID_SIZE } from './constants';
+import { DEFAULT_ROOM_COLORS, roomD, roomW, setRoomCells } from './constants';
 import type { PaletteId } from './palette';
 import { ROOM_DOC_VERSION, type RoomDoc } from './roomDoc';
 import { cellFootprint, cloneSpec, normalizeSpec, rotateFootprint } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
-import { isWallCellInside, wallCells, type WallBand, type WallSide } from './walls';
+import { isWallCellInside, wallCells, wallSideOf, type WallBand, type WallSide } from './walls';
 import { findBase } from './furniture/bases';
 import { layerCells, type Layer } from './layers';
 
@@ -89,7 +89,6 @@ export function placedFootprint(spec: FurnitureSpec, rotation: Rotation, origin:
 }
 
 export class Grid {
-  readonly size: number;
   /** Cella -> id dell'oggetto che la occupa. */
   private occupancy = new Map<string, number>();
   private items = new Map<number, PlacedItem>();
@@ -99,10 +98,6 @@ export class Grid {
   /** Il Deposito: mobili riposti, il più recente per primo (solo le scelte, niente posizione). */
   private stored: FurnitureSpec[] = [];
 
-  constructor(size: number = GRID_SIZE) {
-    this.size = size;
-  }
-
   private static key(cell: Cell): string {
     const at = `${cell.x},${cell.z}`;
     if (cell.wall) return `${cell.wall}:${cell.band ?? ''}:${at}`;
@@ -111,8 +106,8 @@ export class Grid {
 
   /** Vero se la cella esiste: nel pavimento, oppure (per le celle di muro) lungo la sua parete. */
   isInside(cell: Cell): boolean {
-    if (cell.wall) return isWallCellInside(cell, this.size);
-    return cell.x >= 0 && cell.z >= 0 && cell.x < this.size && cell.z < this.size;
+    if (cell.wall) return isWallCellInside(cell);
+    return cell.x >= 0 && cell.z >= 0 && cell.x < roomW() && cell.z < roomD();
   }
 
   isFree(cell: Cell): boolean {
@@ -242,15 +237,16 @@ export class Grid {
     const items = this.allItems()
       .map((it) => ({ ...cloneSpec(it.spec), x: it.origin.x, z: it.origin.z, rotation: it.rotation }))
       .sort((a, b) => a.z - b.z || a.x - b.x);
-    return { version: ROOM_DOC_VERSION, gridSize: this.size, colors: { ...this.roomColors }, items, storage: this.storedItems() };
+    return { version: ROOM_DOC_VERSION, width: roomW(), depth: roomD(), colors: { ...this.roomColors }, items, storage: this.storedItems() };
   }
 
   /**
-   * Sostituisce tutta la stanza con quella del documento. I mobili che non
-   * entrano (fuori dalla stanza o sovrapposti) vengono saltati.
-   * Restituisce i mobili posati.
+   * Sostituisce tutta la stanza con quella del documento (anche le misure
+   * della stanza). I mobili che non entrano (fuori dalla stanza o
+   * sovrapposti) vengono saltati. Restituisce i mobili posati.
    */
   loadDoc(doc: RoomDoc): PlacedItem[] {
+    setRoomCells(doc.width, doc.depth);
     this.occupancy.clear();
     this.items.clear();
     this.roomColors = { ...doc.colors };
@@ -274,4 +270,66 @@ export class Grid {
     }
     return placed;
   }
+}
+
+/**
+ * La stessa stanza con altre misure (in celle): `doc` è la stanza com'era
+ * prima di cominciare a cambiare misura, così tornando indietro coi pulsanti
+ * i mobili ritornano dov'erano.
+ * - Si allungano o accorciano i lati davanti (la cella 0, 0 resta nell'angolo
+ *   tra i due muri in fondo della vista di partenza): porte, finestre e cose
+ *   appese ai muri davanti seguono il loro muro.
+ * - Un mobile che non entra più viene spinto dentro quanto basta (una cosa
+ *   appesa scorre lungo il suo muro); se anche così non c'è posto, va nel
+ *   Deposito (`stored` dice quanti).
+ * Le misure della stanza restano quelle di adesso: quelle nuove arrivano
+ * caricando il documento (`loadDoc`).
+ */
+export function resizeDoc(doc: RoomDoc, width: number, depth: number): { doc: RoomDoc; stored: number } {
+  const dw = width - doc.width;
+  const dd = depth - doc.depth;
+  const before = { w: roomW(), d: roomD() };
+  // Per provare i posti servono le misure nuove (senza ridisegnare niente).
+  setRoomCells(width, depth, false);
+  const test = new Grid();
+  const items: RoomDoc['items'] = [];
+  const stored: FurnitureSpec[] = [];
+  // Prima le cose a parete (hanno un posto solo lungo il loro muro), poi i mobili più grandi.
+  const order = [...doc.items].sort((a, b) => {
+    const wa = findBase(a.base)?.wall ? 1 : 0;
+    const wb = findBase(b.base)?.wall ? 1 : 0;
+    if (wa !== wb) return wb - wa;
+    const fa = cellFootprint(a);
+    const fb = cellFootprint(b);
+    return fb.width * fb.depth - fa.width * fa.depth;
+  });
+  for (const it of order) {
+    const spec = normalizeSpec(it);
+    if (!spec) continue;
+    const side = findBase(spec.base)?.wall ? wallSideOf(it.rotation) : null;
+    const origin = { x: it.x, z: it.z };
+    // Le cose appese ai muri davanti seguono il loro muro.
+    if (side === 'frontLeft') origin.z += dd;
+    if (side === 'frontRight') origin.x += dw;
+    const tryAt = (o: Cell) => test.place({ spec, origin: o, rotation: it.rotation, cells: placedFootprint(spec, it.rotation, o).cells });
+    let placed = tryAt(origin);
+    if (!placed) {
+      // Spinto dentro quanto basta.
+      const { w, d } = placedFootprint(spec, it.rotation, origin);
+      const inside = {
+        x: Math.min(Math.max(origin.x, 0), Math.max(width - w, 0)),
+        z: Math.min(Math.max(origin.z, 0), Math.max(depth - d, 0)),
+      };
+      if (inside.x !== origin.x || inside.z !== origin.z) placed = tryAt(inside);
+    }
+    if (placed) items.push({ ...cloneSpec(spec), x: placed.origin.x, z: placed.origin.z, rotation: placed.rotation });
+    else stored.push(spec);
+  }
+  items.sort((a, b) => a.z - b.z || a.x - b.x);
+  const size = { width: roomW(), depth: roomD() };
+  setRoomCells(before.w, before.d, false);
+  return {
+    doc: { ...doc, ...size, items, storage: [...stored, ...doc.storage.map(cloneSpec)] },
+    stored: stored.length,
+  };
 }

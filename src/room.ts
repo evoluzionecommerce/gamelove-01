@@ -7,10 +7,13 @@ import {
   CELL_SIZE,
   FLOOR_THICKNESS,
   GRID_LINE_EVERY,
-  GRID_SIZE,
-  ROOM_HALF,
   WALL_HEIGHT,
   WALL_THICKNESS,
+  onRoomSize,
+  roomD,
+  roomHalfX,
+  roomHalfZ,
+  roomW,
 } from './constants';
 import type { RoomColors, Surface } from './grid';
 import type { WallSide } from './walls';
@@ -92,9 +95,11 @@ export function createRoom(colors: RoomColors): Room {
 
   const surfaces: THREE.Mesh[] = [floorParts.mesh];
   let cutawayKey = '';
+  let lastCutaway: { low: readonly WallSide[]; openings: Partial<Record<WallSide, [number, number][]>> } = { low: [], openings: {} };
 
   const setCutaway = (low: readonly WallSide[], openings: Partial<Record<WallSide, [number, number][]>>) => {
-    const key = JSON.stringify([[...low].sort(), WALLS.map((w) => (low.includes(w.side) ? openings[w.side] ?? [] : []))]);
+    const key = JSON.stringify([roomW(), roomD(), [...low].sort(), WALLS.map((w) => (low.includes(w.side) ? openings[w.side] ?? [] : []))]);
+    lastCutaway = { low: [...low], openings };
     if (key === cutawayKey) return;
     cutawayKey = key;
     surfaces.length = 0;
@@ -151,6 +156,15 @@ export function createRoom(colors: RoomColors): Room {
   };
 
   for (const surface of Object.keys(colors) as Surface[]) setColor(surface, colors[surface]);
+
+  // La stanza cambia misura: pavimento, righe e muri si rifanno (colori e materiali restano).
+  onRoomSize(() => {
+    floorParts.mesh.geometry.dispose();
+    floorParts.mesh.geometry = floorGeometry();
+    gridLines.geometry.dispose();
+    gridLines.geometry = gridLinesGeometry();
+    setCutaway(lastCutaway.low, lastCutaway.openings);
+  });
   // Di partenza: i due muri davanti della vista di partenza bassi (main.ts lo
   // ripete con la vista vera e le porte).
   setCutaway(['frontLeft', 'frontRight'], {});
@@ -172,10 +186,12 @@ function buildWall(
   openings: [number, number][],
   lowNeighbours: number[],
 ): void {
-  const H = ROOM_HALF;
+  // Metà della lunghezza del muro (H) e metà della stanza di traverso (A): il muro sta a ±A.
+  const H = def.alongX ? roomHalfX() : roomHalfZ();
+  const A = def.alongX ? roomHalfZ() : roomHalfX();
   const T = WALL_THICKNESS;
   const height = low ? LOW_WALL : WALL_HEIGHT;
-  const across = def.sign * (H + T / 2);
+  const across = def.sign * (A + T / 2);
   // Da dove a dove va il muro lungo il suo asse.
   const start = def.corners ? -H - T : -H;
   const end = def.corners ? H + T : H;
@@ -202,7 +218,7 @@ function buildWall(
   };
 
   // Il lato interno del muro (verso il centro della stanza) e il battiscopa davanti a lui.
-  const inner = def.sign * H;
+  const inner = def.sign * A;
   const boardC: [number, number] = def.sign < 0 ? [inner, inner + BOARD_T] : [inner - BOARD_T, inner];
   const capC: [number, number] = [across - CAP_T / 2, across + CAP_T / 2];
   for (const [a, b] of spans) {
@@ -224,8 +240,7 @@ function buildWall(
 }
 
 function createFloor(): { mesh: THREE.Mesh; top: THREE.MeshStandardMaterial; side: THREE.MeshStandardMaterial } {
-  const size = GRID_SIZE * CELL_SIZE;
-  const geometry = new THREE.BoxGeometry(size, FLOOR_THICKNESS, size);
+  const geometry = floorGeometry();
   // Una lastra: faccia di sopra chiara, bordi un po' più scuri.
   // Ordine facce del box: +x, -x, +y, -y, +z, -z
   const top = flatMaterial(0xffffff);
@@ -239,17 +254,41 @@ function createFloor(): { mesh: THREE.Mesh; top: THREE.MeshStandardMaterial; sid
   return { mesh: floor, top, side };
 }
 
-function createGridLines(): THREE.LineSegments {
+/** La lastra del pavimento, grande quanto la stanza. */
+function floorGeometry(): THREE.BoxGeometry {
+  return new THREE.BoxGeometry(roomW() * CELL_SIZE, FLOOR_THICKNESS, roomD() * CELL_SIZE);
+}
+
+/**
+ * Una riga ogni 50 cm, contando dall'angolo delle pareti (le celle da 10 cm
+ * sono troppo fitte per disegnarle tutte: si vedono sotto il mobile in mano).
+ * Vicino ai lati davanti l'ultima striscia può essere più stretta (es. 640 cm: 40 cm).
+ */
+function gridLinesGeometry(): THREE.BufferGeometry {
   const points: THREE.Vector3[] = [];
   const y = 0.002; // appena sopra il pavimento, per non "sfarfallare"
-  // Una riga ogni 50 cm, contando dall'angolo delle pareti (le celle da 10 cm
-  // sono troppo fitte per disegnarle tutte: si vedono sotto il mobile in mano).
-  for (let i = 0; i <= GRID_SIZE; i += GRID_LINE_EVERY) {
-    const p = i * CELL_SIZE - ROOM_HALF;
-    points.push(new THREE.Vector3(p, y, -ROOM_HALF), new THREE.Vector3(p, y, ROOM_HALF));
-    points.push(new THREE.Vector3(-ROOM_HALF, y, p), new THREE.Vector3(ROOM_HALF, y, p));
+  const hx = roomHalfX();
+  const hz = roomHalfZ();
+  for (const i of range(roomW())) {
+    const p = i * CELL_SIZE - hx;
+    points.push(new THREE.Vector3(p, y, -hz), new THREE.Vector3(p, y, hz));
   }
-  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  for (const j of range(roomD())) {
+    const p = j * CELL_SIZE - hz;
+    points.push(new THREE.Vector3(-hx, y, p), new THREE.Vector3(hx, y, p));
+  }
+  return new THREE.BufferGeometry().setFromPoints(points);
+}
+
+/** 0, 5, 10, ... fino a prima di `size` (una riga ogni 50 cm). */
+function range(size: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < size; i += GRID_LINE_EVERY) out.push(i);
+  return out;
+}
+
+function createGridLines(): THREE.LineSegments {
+  const geometry = gridLinesGeometry();
   const material = new THREE.LineBasicMaterial({
     color: 0xffffff, // il colore vero lo decide il pavimento (setColor)
     transparent: true,

@@ -26,6 +26,25 @@ export class History {
     return true;
   }
 
+  /**
+   * Corregge l'ultimo passo invece di aggiungerne uno (es. le misure della
+   * stanza cambiate a colpi di + e −: un passo solo per tutta la serie).
+   * Se così si torna allo stato di prima del passo, il passo sparisce:
+   * restituisce 'erased' (il prossimo cambiamento sarà un passo nuovo).
+   */
+  amend(doc: RoomDoc): 'same' | 'amended' | 'erased' {
+    const next = JSON.stringify(doc);
+    if (next === this.present) return 'same';
+    this.future = [];
+    if (this.past[this.past.length - 1] === next) {
+      this.past.pop();
+      this.present = next;
+      return 'erased';
+    }
+    this.present = next;
+    return 'amended';
+  }
+
   /** Torna indietro di un passo: restituisce la stanza da mostrare (o null se non c'è). */
   undo(): RoomDoc | null {
     const prev = this.past.pop();
