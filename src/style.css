@@ -406,6 +406,71 @@ body {
   box-shadow: 0 0 0 2px #fffaf2, 0 0 0 4px #6b5a4b;
 }
 
+/* Slider dei toni: dal chiaro allo scuro, la pista mostra i 7 toni della tinta */
+.shade-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shade-end {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #6b5a4b;
+}
+
+.shade-end.dark {
+  background: #6b5a4b;
+}
+
+.shade {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.shade::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px rgba(107, 90, 75, 0.25);
+}
+
+.shade::-moz-range-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px rgba(107, 90, 75, 0.25);
+}
+
+.shade::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -5px;
+  border-radius: 50%;
+  border: 3px solid #fffaf2;
+  background: var(--thumb);
+  box-shadow: 0 0 0 2px #6b5a4b, 0 2px 4px rgba(120, 90, 60, 0.3);
+}
+
+.shade::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 3px solid #fffaf2;
+  background: var(--thumb);
+  box-shadow: 0 0 0 2px #6b5a4b, 0 2px 4px rgba(120, 90, 60, 0.3);
+}
+
 .catalog .colors-label {
   font-size: 11px;
   color: #a08c78;
@@ -871,7 +936,7 @@ body {
 .compact-only,
 .help-toggle,
 .dock,
-.panel-swatches {
+.panel-picker {
   display: none;
 }
 
@@ -1446,6 +1511,34 @@ body {
   .custom-head img {
     width: 52px;
     height: 52px;
+  }
+
+  .panel-picker {
+    display: block;
+  }
+
+  .shade {
+    height: 44px;
+  }
+
+  .shade::-webkit-slider-runnable-track {
+    height: 16px;
+    border-radius: 8px;
+  }
+
+  .shade::-webkit-slider-thumb {
+    width: 32px;
+    height: 32px;
+    margin-top: -8px;
+  }
+
+  .shade-end {
+    width: 14px;
+    height: 14px;
+  }
+
+  .panel-picker .shade-row {
+    margin-top: 6px;
   }
 
   .panel-swatches {

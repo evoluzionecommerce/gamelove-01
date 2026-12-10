@@ -18,7 +18,7 @@ Regola: una fase per chat; a fine chat aggiorna la sezione "Stato" di REGIA.md.
 ## Struttura
 - `src/main.ts` — avvio: collega stanza, interazione, interfaccia, salvataggio; ciclo di disegno
 - `src/constants.ts` — griglia fine (1 cella = 10 cm, 1 modulo = 1 unità = 80 cm: scelta C6), misure, colori "tecnici" (sfondo, luci, evidenziazioni), `cellToWorld` / `worldToCell`
-- `src/palette.ts` — tavolozza unica dei 12 colori; tonalità derivate (`tonesOf`) e neutri fissi (`NEUTRALS`)
+- `src/palette.ts` — tavolozza unica: 12 tinte, ognuna in 7 toni calcolati in OKLCH (`PaletteId` = "salvia" per il tono di casa, "salvia~5" per gli altri; `shadeOf`); tonalità derivate (`tonesOf`) e neutri fissi (`NEUTRALS`)
 - `src/scene.ts` — renderer, camera isometrica, luci (niente ombre: quelle proiettate sono tolte, i veli sotto i mobili spenti con `CONTACT_SHADOWS` in `kit.ts`)
 - `src/redraw.ts` — disegnare solo quando serve: confronta la scena con il fotogramma prima e ridisegna (e ricalcola l'ombra) solo se è cambiato qualcosa; nessuno deve chiedere il ridisegno
 - `src/perf.ts` — contatore nascosto delle prestazioni, si accende con `?prova` nel link

@@ -14,7 +14,7 @@ import { CATALOG_CATEGORIES, type CategoryIcon } from './furniture/catalog';
 import { footprintOf, optionAllowed, specKey } from './furniture/spec';
 import { STYLE_IDS, STYLES } from './furniture/styles';
 import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
-import { PALETTE, paletteColor, paletteCss, type PaletteId } from './palette';
+import { PALETTE, SHADES, paletteColor, paletteCss, shadeOf, type HueId, type PaletteId, type Shade } from './palette';
 import type { EditInfo, MeasureLabel, Placement, PlacementState } from './placement';
 import type { Insets } from './view';
 import { isWallItem } from './walls';
@@ -303,25 +303,13 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   const colors = document.createElement('div');
   colors.className = 'colors';
   colors.innerHTML = `<div class="colors-head"><span class="colors-title">Colori</span><span class="colors-key">P</span></div>`;
-  const swatchesBox = document.createElement('div');
-  swatchesBox.className = 'swatches';
-  const swatches = new Map<PaletteId, HTMLButtonElement>();
-  for (const c of PALETTE) {
-    const sw = document.createElement('button');
-    sw.className = 'swatch';
-    sw.style.setProperty('--swatch', paletteCss(c.id));
-    sw.title = c.name;
-    sw.setAttribute('aria-label', c.name);
-    sw.addEventListener('click', () => {
-      placement.chooseColor(c.id);
-      closeDrawer();
-    });
-    swatchesBox.appendChild(sw);
-    swatches.set(c.id, sw);
-  }
+  const picker = createColorPicker('swatches', (color, fromSlider) => {
+    placement.chooseColor(color);
+    if (!fromSlider) closeDrawer();
+  });
   const colorLabel = document.createElement('div');
   colorLabel.className = 'colors-label';
-  colors.append(swatchesBox, colorLabel);
+  colors.append(picker.el, colorLabel);
   bar.appendChild(colors);
 
   document.body.appendChild(bar);
@@ -435,7 +423,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
     drawDepot(state.storage);
     for (const [id, btn] of buttons) btn.classList.toggle('active', state.presetId === id);
     depotButtons.forEach((btn, i) => btn.classList.toggle('active', state.storageIndex === i));
-    for (const [id, sw] of swatches) sw.classList.toggle('active', state.color === id);
+    picker.update(state.color);
     colors.classList.toggle('painting', state.tool === 'paint');
     colorLabel.textContent = colorLabelText(state);
     actions.update(state);
@@ -958,6 +946,96 @@ function createThumbnailer(): Thumbnailer {
   };
 }
 
+// ---------- Tavolozza: 12 tinte e lo slider dei toni ----------
+// Le tinte si mostrano tutte nel tono scelto con lo slider (dal chiarissimo
+// allo scuro). Spostando lo slider cambia anche il colore che si sta usando
+// (mobile in modifica o in mano, pennello), così si vede subito sul mobile.
+// Scegliendo un colore da fuori (un altro mobile) lo slider va sul suo tono.
+
+function createColorPicker(
+  gridClass: string,
+  onPick: (color: PaletteId, fromSlider: boolean) => void,
+): { el: HTMLDivElement; update(current: PaletteId | null): void } {
+  const el = document.createElement('div');
+  el.className = 'color-picker';
+  const grid = document.createElement('div');
+  grid.className = gridClass;
+  const swatches = new Map<HueId, HTMLButtonElement>();
+  for (const c of PALETTE) {
+    const sw = document.createElement('button');
+    sw.className = 'swatch';
+    sw.addEventListener('click', () => onPick(shadeOf(c.id, shade), false));
+    grid.appendChild(sw);
+    swatches.set(c.id, sw);
+  }
+  const row = document.createElement('label');
+  row.className = 'shade-row';
+  row.innerHTML = `<span class="shade-end light" aria-hidden="true"></span>`;
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.className = 'shade';
+  slider.min = '0';
+  slider.max = String(SHADES - 1);
+  slider.step = '1';
+  slider.setAttribute('aria-label', 'Tono: più chiaro o più scuro');
+  row.appendChild(slider);
+  row.insertAdjacentHTML('beforeend', `<span class="shade-end dark" aria-hidden="true"></span>`);
+  el.append(grid, row);
+
+  let shade: Shade = 2;
+  /** La tinta di cui lo slider mostra i toni (quella in uso, o l'ultima toccata). */
+  let hue: HueId = 'salvia';
+  let current: PaletteId | null = null;
+  let synced: PaletteId | null | undefined;
+
+  const draw = () => {
+    for (const [id, sw] of swatches) {
+      const c = paletteColor(shadeOf(id, shade));
+      sw.style.setProperty('--swatch', paletteCss(c.id));
+      sw.title = c.name;
+      sw.setAttribute('aria-label', c.name);
+      sw.classList.toggle('active', current === c.id);
+    }
+    // La pista dello slider: i 7 toni della tinta, a strisce.
+    const stops: string[] = [];
+    for (let i = 0; i < SHADES; i++) {
+      const css = paletteCss(shadeOf(hue, i as Shade));
+      stops.push(`${css} ${(i * 100) / SHADES}% ${((i + 1) * 100) / SHADES}%`);
+    }
+    slider.style.setProperty('--track', `linear-gradient(90deg, ${stops.join(', ')})`);
+    slider.style.setProperty('--thumb', paletteCss(shadeOf(hue, shade)));
+    slider.value = String(shade);
+  };
+
+  slider.addEventListener('input', () => {
+    shade = Number(slider.value) as Shade;
+    if (current) {
+      const next = shadeOf(paletteColor(current).hue, shade);
+      current = next;
+      synced = next;
+      onPick(next, true);
+    }
+    draw();
+  });
+
+  draw();
+  return {
+    el,
+    update(color) {
+      current = color;
+      if (color !== synced) {
+        synced = color;
+        if (color) {
+          const c = paletteColor(color);
+          shade = c.shade;
+          hue = c.hue;
+        }
+      }
+      draw();
+    },
+  };
+}
+
 // ---------- Pannello "Modifica" (a destra) ----------
 // Compare solo quando premi Modifica su un mobile selezionato e resta aperto
 // finché lo chiudi, deselezioni o fai altro. Dall'alto: anteprima e nome,
@@ -971,6 +1049,13 @@ function createCustomPanel(
 ): { el: HTMLDivElement; update(state: PlacementState): void; shown(): boolean } {
   const el = document.createElement('div');
   el.className = 'custom';
+  // Tre parti: sopra e sotto si ridisegnano, la tavolozza in mezzo resta la
+  // stessa (così lo slider dei toni non si interrompe sotto il dito).
+  const top = document.createElement('div');
+  const bottom = document.createElement('div');
+  const picker = createColorPicker('panel-swatches', (color) => placement.chooseColor(color));
+  picker.el.classList.add('panel-picker');
+  el.append(top, picker.el, bottom);
   document.body.appendChild(el);
   let drawn = '';
 
@@ -978,9 +1063,8 @@ function createCustomPanel(
   el.addEventListener('click', (event) => {
     const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!btn || btn.disabled) return;
-    const { slot, value, style, color, reset, close, swatch } = btn.dataset;
-    if (swatch) placement.chooseColor(swatch as PaletteId);
-    else if (slot && value) placement.setOption(slot, value);
+    const { slot, value, style, color, reset, close } = btn.dataset;
+    if (slot && value) placement.setOption(slot, value);
     else if (style) placement.setStyle(style as keyof typeof STYLES);
     else if (color) placement.setColorSlot(color as 'fabric' | 'frame');
     else if (reset !== undefined) placement.resetToPreset();
@@ -1000,14 +1084,23 @@ function createCustomPanel(
       }
       const info = state.editing;
       const key = `${specKey(spec)}|${state.colorSlot}|${info.unfit.join(',')}|${info.customized}|${info.resetFits}`;
+      picker.update(spec.colors[state.colorSlot]);
       if (key === drawn) return;
       drawn = key;
-      el.innerHTML = panelHtml(spec, base, info, state, thumbnailer.render(spec));
+      const html = panelHtml(spec, base, info, state, thumbnailer.render(spec));
+      top.innerHTML = html.top;
+      bottom.innerHTML = html.bottom;
     },
   };
 }
 
-function panelHtml(spec: FurnitureSpec, base: BaseDef, info: EditInfo, state: PlacementState, preview: string): string {
+function panelHtml(
+  spec: FurnitureSpec,
+  base: BaseDef,
+  info: EditInfo,
+  state: PlacementState,
+  preview: string,
+): { top: string; bottom: string } {
   const chip = (attrs: string, label: string, active: boolean, disabled = false, hint = '') =>
     `<button class="chip${active ? ' active' : ''}" ${attrs}${disabled ? ' disabled' : ''}${hint ? ` title="${hint}"` : ''}>${label}</button>`;
   const row = (label: string, chips: string) => `<div class="custom-row"><div class="custom-label">${label}</div><div class="chips">${chips}</div></div>`;
@@ -1046,13 +1139,9 @@ function panelHtml(spec: FurnitureSpec, base: BaseDef, info: EditInfo, state: Pl
       </button>`;
   });
   parts.push(`<div class="custom-row"><div class="custom-label">Colori</div><div class="color-picks">${colors.join('')}</div></div>`);
-  // Su schermo stretto la tavolozza sta qui dentro (la barra dei colori è in un cassetto).
-  const active = spec.colors[state.colorSlot];
-  const swatches = PALETTE.map(
-    (c) =>
-      `<button class="swatch${c.id === active ? ' active' : ''}" data-swatch="${c.id}" style="--swatch:${paletteCss(c.id)}" title="${c.name}" aria-label="${c.name}"></button>`,
-  );
-  parts.push(`<div class="panel-swatches">${swatches.join('')}</div>`);
+  // Su schermo stretto qui in mezzo c'è la tavolozza (la barra dei colori è in un cassetto).
+  const top = parts.join('');
+  parts.length = 0;
   if (base.colorSlots.length > 1) {
     parts.push(
       `<div class="custom-note"><span class="wide-only">Scegli quale, poi clic su un colore nella barra</span><span class="compact-only">Scegli quale, poi tocca un colore qui sopra</span></div>`,
@@ -1062,7 +1151,7 @@ function panelHtml(spec: FurnitureSpec, base: BaseDef, info: EditInfo, state: Pl
     const hint = info.resetFits ? '' : ' title="Qui non c\'è spazio: prima spostalo"';
     parts.push(`<button class="custom-reset" data-reset${info.resetFits ? '' : ' disabled'}${hint}>Come da catalogo</button>`);
   }
-  return parts.join('');
+  return { top, bottom: parts.join('') };
 }
 
 /** Spiega perché un'opzione è spenta, es. "Solo con 3 posti". */

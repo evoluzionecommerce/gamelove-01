@@ -55,7 +55,7 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 
 | # | Scelta | Opzioni | Consiglio PM | Stato |
 |---|--------|---------|--------------|-------|
-| D1 | Colore degli oggetti | No / Tavolozza / Colore libero | Tavolozza unica di colori standard per tutti gli elementi (12 colori, niente colore libero) | DECISA |
+| D1 | Colore degli oggetti | No / Tavolozza / Colore libero | Tavolozza unica per tutti gli elementi: 12 tinte, ognuna in 7 toni (dal chiarissimo allo scuro) scelti con uno slider, 84 colori; niente colore libero (rivista il 2026-12-10) | DECISA |
 | D2 | Pavimento e pareti | Fissi / Materiali e colori a scelta | Colori a scelta dalla stessa tavolozza unica dei mobili (materiali come legno o piastrelle: eventuale extra futuro) | DECISA |
 | D3 | Luce | Fissa / Giorno-notte / Lampade che illuminano | Fissa all'inizio, giorno-notte come "bonus wow" | APERTA |
 | D4 | Struttura del catalogo | Un prodotto per ogni variante / Basi con parti personalizzabili | Basi modulari: ogni mobile è una base (letto, divano...) con parametri e 3-4 slot di parti a scelta. Le categorie sono solo etichette del catalogo | DECISA |
@@ -354,3 +354,9 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - **Salvataggio**: stessa versione 6; i colori hanno in più `wallFrontLeft` e `wallFrontRight` (le stanze di prima li prendono di partenza: lilla e menta, come i muri di fronte); le cose a parete possono avere anche le rotazioni 2 e 4.
   - **Codice**: `orbit.ts` (nuovo), `walls.ts` (4 muri, `doorOpenings`), `room.ts` (`setCutaway`), `view.ts` (`turn`), `scene.ts` (luci in un gruppo che gira), `placement.ts` (cose nascoste, frecce che seguono la vista), `look.ts`, `main.ts`, `ui.ts` (pulsanti e aiuto).
   - Verificato con Playwright: desktop, iPhone 13 in verticale e in orizzontale, iPad (giro, posa di un quadro sul muro di fronte, frecce, Ruota, pennello sul muretto, Guarda da un altro lato), console senza errori, `npm run build` pulito (stanza vuota 19 comandi di disegno, prima circa 10).
+- 2026-12-10 — **Palette con i toni COMPLETATA.** Alessio trovava i 12 colori pastello troppo base.
+  - **Tinte e toni**: le 12 tinte restano (crema, sabbia, nocciola, cacao, ardesia, pesca, rosa, lilla, cielo, menta, salvia, limone), ognuna in 7 toni: chiarissimo, molto chiaro, chiaro, medio, scuro, molto scuro, scurissimo. 84 colori in tutto.
+  - **Come si calcolano**: in OKLCH (spazio colore "come lo vede l'occhio"), con la stessa luminosità per lo stesso tono in tutte le tinte; verso lo scuro il colore si fa un po' più vivo. Il tono "di casa" di ogni tinta è esattamente il colore di prima: stanze salvate e catalogo non cambiano. I dettagli chiari dei mobili (cuscini) si schiariscono restando nella tinta (`lighterTint`), così un divano blu scuro non ha cuscini grigi.
+  - **Interfaccia**: sotto le 12 tinte c'è lo slider dei toni (pista a strisce con i 7 toni della tinta in uso). Lo slider cambia tutta la fila e anche il colore in uso (mobile in modifica o in mano, pennello). Sul telefono lo slider è alto 44 px ed è anche nel pannello "Modifica" (che resta fermo mentre si trascina).
+  - **Salvataggio**: stessa versione 6; i colori non di casa si scrivono "salvia~5".
+  - Verificato con Playwright su iPhone 13 e desktop (cassetto Colori, slider, pannello Modifica, pennello), console senza errori, `npm run build` con budget rispettato (279 comandi nella stanza di prova).
