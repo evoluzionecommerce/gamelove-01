@@ -13,9 +13,9 @@ import { SCREEN_OFF } from '../tech';
 import type { BaseDef } from '../types';
 
 /** Ottone dei piatti e metallo dei supporti (colori fissi). */
-const BRASS = darker(paletteHex('limone'), 0.28);
-const METAL = lighter(paletteHex('ardesia'), 0.15);
-const IVORY = lighter(paletteHex('crema'), 0.5);
+const BRASS = darker(paletteHex('giallo~1'), 0.28);
+const METAL = lighter(paletteHex('neutro'), 0.15);
+const IVORY = lighter(paletteHex('neutro~0'), 0.5);
 
 export const strumento: BaseDef = {
   id: 'strumento',

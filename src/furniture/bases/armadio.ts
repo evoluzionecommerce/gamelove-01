@@ -8,7 +8,7 @@ import type { BaseDef } from '../types';
 
 const HEIGHTS: Record<string, number> = { media: 1.75, alta: 2.15 };
 /** Il colore dello specchio: un cielo quasi bianco (sempre dalla tavolozza). */
-const MIRROR = lighter(paletteHex('cielo'), 0.45);
+const MIRROR = lighter(paletteHex('blu~1'), 0.45);
 
 export const armadio: BaseDef = {
   id: 'armadio',

@@ -49,12 +49,12 @@ export const UNDER_TOP = 0.03;
 
 /** Colori della stanza appena aperto il gioco (nomi della tavolozza). */
 export const DEFAULT_ROOM_COLORS: RoomColors = {
-  floor: 'sabbia',
-  wallLeft: 'menta',
-  wallRight: 'lilla',
+  floor: 'arancione~0',
+  wallLeft: 'verde~1',
+  wallRight: 'viola~1',
   // I muri davanti come quelli di fronte (ognuno si può ridipingere).
-  wallFrontLeft: 'lilla',
-  wallFrontRight: 'menta',
+  wallFrontLeft: 'viola~1',
+  wallFrontRight: 'verde~1',
 };
 
 /**

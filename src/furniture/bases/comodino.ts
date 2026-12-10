@@ -99,7 +99,7 @@ export const comodino: BaseDef = {
     // Sopra.
     if (o.sopra === 'lampada') tableLamp(kit, s, -0.06, top, z, fabric);
     else if (o.sopra === 'libri') bookStack(kit, 0, top, z + 0.02, 0.28, 0.22, 3, seeded(11));
-    else if (o.sopra === 'sveglia') alarmClock(kit, 0.05, top, z + 0.06, tonesOf('cielo'));
-    else if (o.sopra === 'altoparlante') smartSpeaker(kit, s, 0.06, top, z + 0.02, tonesOf('ardesia'));
+    else if (o.sopra === 'sveglia') alarmClock(kit, 0.05, top, z + 0.06, tonesOf('blu~1'));
+    else if (o.sopra === 'altoparlante') smartSpeaker(kit, s, 0.06, top, z + 0.02, tonesOf('neutro'));
   },
 };

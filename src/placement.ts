@@ -274,7 +274,7 @@ export function createPlacement(opts: {
   /** Quale colore del mobile in modifica cambia la tavolozza. */
   let colorSlot: ColorSlotId = 'fabric';
   /** Ultimo colore usato col pennello. */
-  let brushColor: PaletteId = 'pesca';
+  let brushColor: PaletteId = 'arancione~1';
   /** Dove il fantasma si poserebbe adesso, se il clic fosse valido. */
   let target: { origin: Cell; cells: Cell[]; valid: boolean } | null = null;
   /**
@@ -1833,8 +1833,8 @@ function brushCursor(color: PaletteId): string {
     const svg =
       `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>` +
       `<g transform='rotate(45 16 16)'>` +
-      `<rect x='13' y='2' width='6' height='13' rx='3' fill='${paletteCss('nocciola')}' ${line}/>` +
-      `<rect x='12' y='15' width='8' height='4' fill='${paletteCss('crema')}' ${line}/>` +
+      `<rect x='13' y='2' width='6' height='13' rx='3' fill='${paletteCss('arancione~1')}' ${line}/>` +
+      `<rect x='12' y='15' width='8' height='4' fill='${paletteCss('neutro~0')}' ${line}/>` +
       `<path d='M12 19 h8 v4 q-4 6 -8 0z' fill='${paletteCss(color)}' ${line}/>` +
       `</g></svg>`;
     cursor = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 8 24, pointer`;

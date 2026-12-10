@@ -9,10 +9,10 @@ import type { BaseDef } from '../types';
 /** Altezza dell'apertura (la parete è alta 3). */
 const OPENING_H = 2.15;
 /** Il vetro: un cielo quasi bianco (sempre dalla tavolozza). */
-const GLASS = lighter(paletteHex('cielo'), 0.35);
+const GLASS = lighter(paletteHex('blu~1'), 0.35);
 /** Oltre la porta aperta: la stanza accanto, in penombra (muro e pavimento). */
-const BEYOND_WALL = darker(paletteHex('cacao'), 0.35);
-const BEYOND_FLOOR = darker(paletteHex('sabbia'), 0.35);
+const BEYOND_WALL = darker(paletteHex('neutro~4'), 0.35);
+const BEYOND_FLOOR = darker(paletteHex('arancione~0'), 0.35);
 /** Le ante stanno davanti al battiscopa (che sporge 0.05 dal muro), dietro il filo della cornice. */
 const LEAF_Z = WALL_FACE + 0.052;
 /** Quanto si apre l'anta aperta (radianti): un po' meno di un angolo retto. */

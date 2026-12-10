@@ -85,16 +85,16 @@ export const attaccapanni: BaseDef = {
       const d = 0.24;
       slab(kit, s, W, 0.03, d, frame.main, 0, sy, WALL_FACE + d / 2);
       for (const sx of [-1, 1]) shelfBracket(kit, s, sx * (W / 2 - 0.12), sy, d, frame.dark);
-      if (o.appeso === 'cappelli' || o.appeso === 'misto') hat(kit, W / 2 - 0.22, sy + 0.03, WALL_FACE + 0.12, tonesOf('nocciola'));
+      if (o.appeso === 'cappelli' || o.appeso === 'misto') hat(kit, W / 2 - 0.22, sy + 0.03, WALL_FACE + 0.12, tonesOf('arancione~1'));
     }
 
     // Appeso: le giacche e i cappelli si alternano sui ganci.
     const coats = o.appeso === 'giacche' || o.appeso === 'misto';
     const hats = o.appeso === 'cappelli' || o.appeso === 'misto';
-    const colors = [fabric, tonesOf('ardesia'), tonesOf('crema')];
+    const colors = [fabric, tonesOf('neutro'), tonesOf('neutro~0')];
     xs.forEach((x, i) => {
       if (coats && (!hats || i % 2 === 0)) coat(kit, x, hookY + 0.03, zf + 0.09, colors[i % colors.length], 0, 0.62);
-      else if (hats && i % 2 === 1) hat(kit, x, hookY - 0.05, zf + 0.12, i % 4 === 1 ? fabric : tonesOf('nocciola'), true);
+      else if (hats && i % 2 === 1) hat(kit, x, hookY - 0.05, zf + 0.12, i % 4 === 1 ? fabric : tonesOf('arancione~1'), true);
     });
   },
 };

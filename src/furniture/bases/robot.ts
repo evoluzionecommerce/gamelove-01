@@ -75,7 +75,7 @@ export const robot: BaseDef = {
       kit.cylinder(0.05, 0.055, 0.035, frame.deep, 0, top - 0.01, z - 0.06, 16);
       kit.cylinder(0.045, 0.045, 0.006, frame.light, 0, top + 0.025, z - 0.06, 16);
     }
-    kit.lit(0.8, () => kit.ball(0.01, paletteHex('menta'), 0.05, top + 0.003, z + 0.07, 6)); // spia
+    kit.lit(0.8, () => kit.ball(0.01, paletteHex('verde~1'), 0.05, top + 0.003, z + 0.07, 6)); // spia
     kit.shadow(R * 2.2, R * 2.2, 0, z, true);
 
     if (dock) {
@@ -83,7 +83,7 @@ export const robot: BaseDef = {
       const dz = -0.44;
       kit.rbox(0.3, 0.012, 0.12, frame.deep, 0, 0, dz + 0.06, 0.004);
       kit.rbox(0.28, 0.13, 0.07, frame.main, 0, 0, dz + 0.035, s.finials ? 0.03 : 0.012);
-      kit.lit(0.8, () => kit.ball(0.012, paletteHex('menta'), 0, 0.1, dz + 0.072, 6));
+      kit.lit(0.8, () => kit.ball(0.012, paletteHex('verde~1'), 0, 0.1, dz + 0.072, 6));
       kit.shadow(0.32, 0.14, 0, dz + 0.06);
     }
   },

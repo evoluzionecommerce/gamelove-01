@@ -56,7 +56,7 @@ function heaviest(baseId: string): { spec: FurnitureSpec; weight: Weight } {
   const base = BASES.find((b) => b.id === baseId)!;
   let best: { spec: FurnitureSpec; weight: Weight } | null = null;
   for (const style of STYLE_IDS) {
-    const make = (options: Record<string, string>) => normalizeSpec({ base: baseId, style, options, colors: { fabric: 'rosa', frame: 'nocciola' } });
+    const make = (options: Record<string, string>) => normalizeSpec({ base: baseId, style, options, colors: { fabric: 'rosso~1', frame: 'arancione~1' } });
     let current = make({})!;
     let currentLoad = load(weighSpec(current));
     for (let pass = 0; pass < 2; pass++) {

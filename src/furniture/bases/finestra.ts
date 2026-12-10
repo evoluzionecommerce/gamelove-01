@@ -11,7 +11,7 @@ import type { BaseDef } from '../types';
 const SILL_Y = 0.95;
 const OPENING_H = 1.3;
 /** Il vetro: un cielo quasi bianco (sempre dalla tavolozza). */
-const GLASS = lighter(paletteHex('cielo'), 0.3);
+const GLASS = lighter(paletteHex('blu~1'), 0.3);
 /** Dove stanno i vetri: appena davanti al muro, ben dietro il filo della cornice. */
 const GLASS_Z = WALL_FACE + 0.02;
 

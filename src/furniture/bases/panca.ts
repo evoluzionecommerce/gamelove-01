@@ -80,7 +80,7 @@ export const panca: BaseDef = {
         for (const sx of [-1, 1]) {
           const bx = sx * (W / 4);
           kit.rbox(W / 2 - 0.2, 0.18, D - 0.16, wicker, bx, 0.135, z, 0.03);
-          kit.rbox(W / 2 - 0.2, 0.025, D - 0.15, paletteHex('sabbia'), bx, 0.27, z, 0.01);
+          kit.rbox(W / 2 - 0.2, 0.025, D - 0.15, paletteHex('arancione~0'), bx, 0.27, z, 0.01);
         }
       } else if (s.finials) {
         // Classico: traversi tra le gambe.

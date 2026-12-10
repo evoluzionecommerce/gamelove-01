@@ -18,8 +18,8 @@ export function seeded(seed: number): () => number {
 }
 
 /** Colori dei libri e dei soprammobili: decorazioni fisse, sempre dalla tavolozza. */
-const BOOKS: readonly PaletteId[] = ['pesca', 'menta', 'limone', 'cielo', 'rosa', 'lilla', 'crema', 'salvia', 'ardesia'];
-const TRINKETS: readonly PaletteId[] = ['crema', 'cielo', 'pesca', 'menta', 'rosa', 'limone', 'lilla'];
+const BOOKS: readonly PaletteId[] = ['arancione~1', 'verde~1', 'giallo~1', 'blu~1', 'rosso~1', 'viola~1', 'neutro~0', 'verde~2', 'neutro'];
+const TRINKETS: readonly PaletteId[] = ['neutro~0', 'blu~1', 'arancione~1', 'verde~1', 'rosso~1', 'giallo~1', 'viola~1'];
 
 const pick = (list: readonly PaletteId[], rand: () => number) => paletteHex(list[Math.floor(rand() * list.length)]);
 
@@ -53,7 +53,7 @@ export function shelfOfBooks(kit: Kit, x0: number, x1: number, y: number, z: num
   const free = x1 - end;
   if (row % 2 === 1 && free > 0.2 && maxH > 0.3) {
     const h = Math.min(0.4, maxH - 0.04);
-    const lean = kit.rbox(0.08, h, depth, paletteHex('limone'), end + 0.05 + h * 0.17, y, z, 0.012);
+    const lean = kit.rbox(0.08, h, depth, paletteHex('giallo~1'), end + 0.05 + h * 0.17, y, z, 0.012);
     lean.rotation.z = -0.35;
   } else if (free > 0.16) {
     bookStack(kit, (end + x1) / 2, y, z, Math.min(0.26, free - 0.04), depth - 0.04, Math.min(3, Math.floor(maxH / 0.06)), rand);
@@ -99,21 +99,21 @@ export function shelfOfObjects(kit: Kit, x0: number, x1: number, y: number, z: n
 export function sprig(kit: Kit, x: number, y: number, z: number, potColor: number, scale = 1): void {
   const k = scale;
   kit.cylinder(0.08 * k, 0.06 * k, 0.15 * k, potColor, x, y, z, 8);
-  const green = paletteHex('salvia');
+  const green = paletteHex('verde~2');
   for (let i = 0; i < 4; i++) kit.leaf((0.23 - i * 0.01) * k, 0.09 * k, green, x, y + 0.12 * k, z, 0.45 + 0.08 * (i % 2), 0.3 + i * 1.6);
 }
 
 /** Ciotola con la frutta. */
 export function fruitBowl(kit: Kit, x: number, y: number, z: number): void {
   kit.cylinder(0.19, 0.1, 0.08, NEUTRALS.fabric, x, y, z, 12);
-  const fruits: [PaletteId, number, number][] = [['pesca', -0.07, 0.02], ['limone', 0.07, -0.02], ['salvia', 0, 0.08], ['rosa', 0.01, -0.07]];
+  const fruits: [PaletteId, number, number][] = [['arancione~1', -0.07, 0.02], ['giallo~1', 0.07, -0.02], ['verde~2', 0, 0.08], ['rosso~1', 0.01, -0.07]];
   for (const [color, dx, dz] of fruits) kit.ball(0.065, paletteHex(color), x + dx, y + 0.1, z + dz, 8);
 }
 
 /** Tre candele su un piattino. */
 export function candles(kit: Kit, x: number, y: number, z: number): void {
   kit.cylinder(0.15, 0.16, 0.025, NEUTRALS.woodDark, x, y, z, 12);
-  const flame = paletteHex('limone');
+  const flame = paletteHex('giallo~1');
   const sticks: [number, number, number][] = [[-0.06, -0.03, 0.22], [0.06, -0.02, 0.16], [0, 0.07, 0.11]];
   for (const [dx, dz, h] of sticks) {
     kit.cylinder(0.032, 0.032, h, NEUTRALS.fabric, x + dx, y + 0.025, z + dz, 8);
@@ -134,7 +134,7 @@ export function alarmClock(kit: Kit, x: number, y: number, z: number, body: Tone
 
 /** Lampada da tavolo: base dello stile (disco o vaso tondo) e paralume a cono crema. */
 export function tableLamp(kit: Kit, s: StyleRules, x: number, y: number, z: number, base: Tones, h = 0.38): void {
-  const shade = tonesOf('crema');
+  const shade = tonesOf('neutro~0');
   if (s.finials) {
     kit.cylinder(0.05, 0.07, 0.03, base.dark, x, y, z, 10);
     kit.ball(0.07, base.main, x, y + 0.1, z, 10);

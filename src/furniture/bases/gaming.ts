@@ -62,8 +62,8 @@ export const gaming: BaseDef = {
     const seatW = 1 - MARGIN * 2 - 0.24;
     const seatD = 0.56;
     const rolling = o.base === 'ruote';
-    const metal = s.finials ? paletteHex('nocciola') : lighter(paletteHex('ardesia'), 0.1);
-    const wheel = s.finials ? paletteHex('limone') : paletteHex('ardesia');
+    const metal = s.finials ? paletteHex('arancione~1') : lighter(paletteHex('neutro'), 0.1);
+    const wheel = s.finials ? paletteHex('giallo~1') : paletteHex('neutro');
     let seatY: number;
 
     if (rolling) {
@@ -76,9 +76,9 @@ export const gaming: BaseDef = {
         kit.ball(0.04, wheel, ex, 0.04, ez, 8);
       }
       kit.cylinder(0.05, 0.06, 0.06, metal, 0, 0.07, 0, 10);
-      kit.cylinder(0.028, 0.028, 0.24, s.finials ? metal : paletteHex('ardesia'), 0, 0.12, 0, 10);
+      kit.cylinder(0.028, 0.028, 0.24, s.finials ? metal : paletteHex('neutro'), 0, 0.12, 0, 10);
       seatY = 0.42;
-      slab(kit, s, 0.3, 0.04, 0.3, paletteHex('ardesia'), 0, seatY - 0.05, 0);
+      slab(kit, s, 0.3, 0.04, 0.3, paletteHex('neutro'), 0, seatY - 0.05, 0);
     } else {
       // A dondolo: la seduta poggia su una base curva, bassa.
       // Due pattini curvi (mezzi dischi schiacciati) ai lati.
@@ -106,7 +106,7 @@ export const gaming: BaseDef = {
     const start = kit.parts.length;
     if (s.finials) {
       upholstery(kit, s, seatW - 0.02, backH, 0.12, fabric, 0, 0, 0);
-      slab(kit, s, seatW + 0.02, 0.05, 0.13, paletteHex('nocciola'), 0, backH - 0.02, 0); // bordo in legno
+      slab(kit, s, seatW + 0.02, 0.05, 0.13, paletteHex('arancione~1'), 0, backH - 0.02, 0); // bordo in legno
     } else {
       pad(kit, s, seatW - 0.06, backH, 0.12, fabric.main, 0, 0, 0);
       for (const sx of [-1, 1]) pad(kit, s, 0.09, backH - 0.08, 0.14, frame.main, sx * (seatW / 2 - 0.06), 0.02, 0.02);
@@ -126,8 +126,8 @@ export const gaming: BaseDef = {
       const armY = seatY + 0.26;
       for (const sx of [-1, 1]) {
         const ax = sx * (seatW / 2 + 0.03);
-        slab(kit, s, 0.05, armY - seatY, 0.05, s.finials ? paletteHex('nocciola') : paletteHex('ardesia'), ax, seatY, 0.02);
-        pad(kit, s, 0.08, 0.045, 0.3, s.finials ? paletteHex('nocciola') : frame.dark, ax, armY, 0.04);
+        slab(kit, s, 0.05, armY - seatY, 0.05, s.finials ? paletteHex('arancione~1') : paletteHex('neutro'), ax, seatY, 0.02);
+        pad(kit, s, 0.08, 0.045, 0.3, s.finials ? paletteHex('arancione~1') : frame.dark, ax, armY, 0.04);
       }
     }
   },

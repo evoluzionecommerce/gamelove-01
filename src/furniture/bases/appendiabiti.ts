@@ -62,8 +62,8 @@ export const appendiabiti: BaseDef = {
   build({ kit, style: s, fabric, frame, options: o, width }) {
     const coats = o.appeso === 'giacche' || o.appeso === 'misto';
     const hats = o.appeso === 'cappelli' || o.appeso === 'misto';
-    const second = tonesOf('ardesia');
-    const hatTones = tonesOf('nocciola');
+    const second = tonesOf('neutro');
+    const hatTones = tonesOf('arancione~1');
 
     if (o.forma === 'barra') {
       const W = width - MARGIN * 2 - 0.2;
@@ -76,7 +76,7 @@ export const appendiabiti: BaseDef = {
       kit.roll(0.022, W, frame.light, 0, top - 0.03, 0, 'x');
       slab(kit, s, W - 0.06, 0.03, 0.36, frame.main, 0, 0.16, 0); // ripiano per le scarpe e i cappelli
       if (coats) {
-        const list: Tones[] = [fabric, second, fabric, tonesOf('crema')];
+        const list: Tones[] = [fabric, second, fabric, tonesOf('neutro~0')];
         list.forEach((c, i) => {
           const x = -W / 2 + 0.25 + ((W - 0.5) / (list.length - 1)) * i;
           kit.tube(0.008, frame.deep, [x, top - 0.03, 0], [x, top - 0.12, 0]); // gruccia
@@ -140,5 +140,5 @@ function upright(kit: Kit, s: StyleRules, x: number, z: number, h: number, c: To
   if (s.finials) {
     for (const y of [0.15, h * 0.5]) kit.ball(0.05, c.dark, x, y, z, 10);
     kit.ball(0.055, c.dark, x, h + 0.03, z, 10);
-  } else kit.cylinder(0.03, 0.03, 0.03, paletteHex('ardesia'), x, h, z, 10);
+  } else kit.cylinder(0.03, 0.03, 0.03, paletteHex('neutro'), x, h, z, 10);
 }

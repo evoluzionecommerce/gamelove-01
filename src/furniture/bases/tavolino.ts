@@ -88,7 +88,7 @@ export const tavolino: BaseDef = {
     // Sopra.
     const top = HEIGHT;
     if (o.sopra === 'libri') bookStack(kit, -W * 0.15, top, 0, 0.3, 0.22, 3, seeded(8));
-    else if (o.sopra === 'vaso') sprig(kit, 0, top, 0, paletteHex('cielo'), 0.9);
+    else if (o.sopra === 'vaso') sprig(kit, 0, top, 0, paletteHex('blu~1'), 0.9);
     else if (o.sopra === 'frutta') fruitBowl(kit, 0, top, 0);
     else if (o.sopra === 'candele') candles(kit, 0, top, 0);
     if (width > 1 && o.sopra !== 'nulla' && o.sopra !== 'vaso') sprig(kit, W * 0.32, top, 0.05, NEUTRALS.pot, 0.7);

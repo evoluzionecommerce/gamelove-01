@@ -95,7 +95,7 @@ function thermostat(kit: Kit, s: StyleRules, y: number, wide: boolean, on: boole
     needle.rotation.z = -0.7;
   } else {
     glow(() => kit.rbox(sr * 0.7, 0.03, 0.004, on ? c.pale : f.dark, 0, y - 0.01, zf + 0.008, 0.002)); // i numeri
-    kit.ball(0.008, paletteHex('menta'), 0, y + sr * 0.6, zf + 0.008, 6);
+    kit.ball(0.008, paletteHex('verde~1'), 0, y + sr * 0.6, zf + 0.008, 6);
   }
 }
 
@@ -116,7 +116,7 @@ function panel(kit: Kit, s: StyleRules, y: number, wide: boolean, on: boolean, c
   glow(() => {
     kit.rbox(w, h, 0.006, on ? c.deep : SCREEN_OFF, 0, y - h / 2, zf + 0.003, 0.003);
     if (!on) return;
-    const tiles = [c.pale, c.light, paletteHex('limone'), c.main];
+    const tiles = [c.pale, c.light, paletteHex('giallo~1'), c.main];
     tiles.forEach((color, i) => {
       const tx = (i % 2 === 0 ? -1 : 1) * w * 0.22;
       const ty = y + (i < 2 ? 1 : -1) * h * 0.2;

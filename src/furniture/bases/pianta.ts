@@ -137,12 +137,12 @@ function cactus(kit: Kit, y: number, k: number, c: Tones): void {
     const a = i * 2.4;
     kit.ball(0.012, c.pale, Math.sin(a) * r * 1.02, y + 0.1 * k + (i / 8) * h * 0.85, Math.cos(a) * r * 1.02, 4);
   }
-  kit.ball(0.045 * Math.sqrt(k), paletteHex('rosa'), 0, y + h + r * 0.9, 0, 8);
+  kit.ball(0.045 * Math.sqrt(k), paletteHex('rosso~1'), 0, y + h + r * 0.9, 0, 8);
 }
 
 /** Pianta fiorita: un cespuglio verde con i fiori del colore scelto in cima alle foglie. */
 function flowering(kit: Kit, y: number, k: number, c: Tones): void {
-  const green = tonesOf('salvia');
+  const green = tonesOf('verde~2');
   const leafTones = [green.main, green.dark, darker(green.main, 0.25)];
   const count = 12;
   for (let i = 0; i < count; i++) {
@@ -162,7 +162,7 @@ function flowering(kit: Kit, y: number, k: number, c: Tones): void {
         const a = (p / 5) * Math.PI * 2;
         kit.ball(petal, i % 4 === 0 ? c.main : c.light, fx + Math.cos(a) * petal * 0.9, fy, fz + Math.sin(a) * petal * 0.9, 6);
       }
-      kit.ball(petal * 0.7, paletteHex('limone'), fx, fy + petal * 0.4, fz, 6);
+      kit.ball(petal * 0.7, paletteHex('giallo~1'), fx, fy + petal * 0.4, fz, 6);
     }
   }
 }

@@ -86,7 +86,7 @@ function painting(kit: Kit, kind: string, w: number, h: number, y0: number, zf: 
   if (kind === 'paesaggio') {
     // Cielo (la tela), sole, due colline e un prato in basso.
     const sun = Math.min(w, h) * 0.13;
-    kit.roll(sun, LAYER_T, paletteHex('limone'), w * 0.24, y0 + h * 0.72, z(0), 'z', 28);
+    kit.roll(sun, LAYER_T, paletteHex('giallo~1'), w * 0.24, y0 + h * 0.72, z(0), 'z', 28);
     const far = kit.halfDisc(w * 0.34, LAYER_T, c.light, -w * 0.16, y0 + h * 0.12, z(0), 14);
     far.scale.y = (h * 0.46) / (w * 0.34);
     const near = kit.halfDisc(w * 0.3, LAYER_T, c.main, w * 0.2, y0 + h * 0.12, z(1), 14);

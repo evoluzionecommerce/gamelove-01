@@ -110,7 +110,7 @@ export const termosifone: BaseDef = {
     }
 
     // Tubi che scendono nel pavimento.
-    for (const sx of [-1, 1]) kit.cylinder(0.012, 0.012, Y0 + 0.04, lighter(paletteHex('ardesia'), 0.2), sx * (w / 2 - 0.02), 0, WALL_FACE + 0.03, 6);
+    for (const sx of [-1, 1]) kit.cylinder(0.012, 0.012, Y0 + 0.04, lighter(paletteHex('neutro'), 0.2), sx * (w / 2 - 0.02), 0, WALL_FACE + 0.03, 6);
 
     // Asciugamano piegato sopra (o sulle barre dello scaldasalviette).
     if (o.asciugamano === 'si') {
@@ -123,8 +123,8 @@ export const termosifone: BaseDef = {
 
     /** La valvola termostatica col pomello, sul lato scelto. */
     function valve(y: number, x: number): void {
-      kit.roll(0.012, 0.06, lighter(paletteHex('ardesia'), 0.4), x, y, zf - 0.03, 'z', 8);
-      kit.cylinder(0.03, 0.03, 0.06, s.finials ? paletteHex('crema') : lighter(paletteHex('ardesia'), 0.55), x, y - 0.03, zf + 0.01, 12);
+      kit.roll(0.012, 0.06, lighter(paletteHex('neutro'), 0.4), x, y, zf - 0.03, 'z', 8);
+      kit.cylinder(0.03, 0.03, 0.06, s.finials ? paletteHex('neutro~0') : lighter(paletteHex('neutro'), 0.55), x, y - 0.03, zf + 0.01, 12);
     }
   },
 };

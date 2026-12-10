@@ -124,7 +124,7 @@ function vase(kit: Kit, x: number, y: number, z: number, color: number, h: numbe
 function trailing(kit: Kit, x: number, y: number, z: number, c: Tones): void {
   kit.cylinder(0.07, 0.055, 0.12, c.main, x, y, z, 10);
   kit.cylinder(0.062, 0.062, 0.01, NEUTRALS.soil, x, y + 0.11, z, 10);
-  const green = paletteHex('salvia');
+  const green = paletteHex('verde~2');
   for (let i = 0; i < 5; i++) {
     const turn = -0.6 + i * 0.3;
     kit.leaf(0.13, 0.07, green, x + Math.sin(turn) * 0.05, y + 0.12, z + 0.03, 0.9, turn);

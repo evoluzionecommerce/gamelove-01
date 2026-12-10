@@ -381,7 +381,7 @@ body {
 
 .catalog .swatches {
   display: grid;
-  grid-template-columns: repeat(6, 22px);
+  grid-template-columns: repeat(7, 22px);
   gap: 5px;
 }
 
@@ -1055,7 +1055,7 @@ body {
   }
 
   .catalog .swatches {
-    grid-template-columns: repeat(6, 36px);
+    grid-template-columns: repeat(7, 36px);
     gap: 8px;
   }
 
@@ -1478,7 +1478,7 @@ body {
   }
 
   .catalog .swatches {
-    grid-template-columns: repeat(6, 40px);
+    grid-template-columns: repeat(7, 40px);
     gap: 10px;
   }
 
@@ -1543,7 +1543,7 @@ body {
 
   .panel-swatches {
     display: grid;
-    grid-template-columns: repeat(6, 40px);
+    grid-template-columns: repeat(7, 40px);
     justify-content: space-between;
     gap: 8px;
     margin-top: 10px;

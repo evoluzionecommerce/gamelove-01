@@ -74,7 +74,7 @@ export const pc: BaseDef = {
     const legH = HEIGHT - topT;
     const top = HEIGHT;
     const backZ = z - d / 2 + 0.17;
-    const light = tonesOf(s.finials ? 'menta' : 'lilla');
+    const light = tonesOf(s.finials ? 'verde~1' : 'viola~1');
 
     slab(kit, s, W, topT, d, fabric.main, 0, legH, z);
     if (s.finials) slab(kit, s, W - 0.04, 0.035, d - 0.04, fabric.dark, 0, legH - 0.035, z);
@@ -99,8 +99,8 @@ export const pc: BaseDef = {
     if (o.accessori === 'casse') {
       for (const sx of [-1, 1]) {
         const x = sx === 1 ? side : -(W / 2 - 0.16);
-        kit.rbox(0.12, 0.2, 0.13, s.finials ? NEUTRALS.fabric : tonesOf('ardesia').deep, x, top, backZ + 0.02, 0.02);
-        kit.roll(0.035, 0.012, tonesOf('ardesia').dark, x, top + 0.12, backZ + 0.09, 'z', 14);
+        kit.rbox(0.12, 0.2, 0.13, s.finials ? NEUTRALS.fabric : tonesOf('neutro').deep, x, top, backZ + 0.02, 0.02);
+        kit.roll(0.035, 0.012, tonesOf('neutro').dark, x, top + 0.12, backZ + 0.09, 'z', 14);
       }
     } else if (o.accessori === 'lampada') tableLamp(kit, s, -(W / 2 - 0.2), top, backZ, frame, 0.46);
   },

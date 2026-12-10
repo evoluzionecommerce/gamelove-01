@@ -55,7 +55,7 @@ e ruota da sé, e il risultato a schermo è comunque "isometrico classico".
 
 | # | Scelta | Opzioni | Consiglio PM | Stato |
 |---|--------|---------|--------------|-------|
-| D1 | Colore degli oggetti | No / Tavolozza / Colore libero | Tavolozza unica per tutti gli elementi: 12 tinte, ognuna in 7 toni (dal chiarissimo allo scuro) scelti con uno slider, 84 colori; niente colore libero (rivista il 2026-12-10) | DECISA |
+| D1 | Colore degli oggetti | No / Tavolozza / Colore libero | Tavolozza unica per tutti gli elementi: 7 tinte semplici (rosso, arancione, giallo, verde, blu, viola, grigio dal bianco al nero), ognuna in 7 toni scelti con uno slider, 49 colori; niente colore libero (rivista il 2026-12-10) | DECISA |
 | D2 | Pavimento e pareti | Fissi / Materiali e colori a scelta | Colori a scelta dalla stessa tavolozza unica dei mobili (materiali come legno o piastrelle: eventuale extra futuro) | DECISA |
 | D3 | Luce | Fissa / Giorno-notte / Lampade che illuminano | Fissa all'inizio, giorno-notte come "bonus wow" | APERTA |
 | D4 | Struttura del catalogo | Un prodotto per ogni variante / Basi con parti personalizzabili | Basi modulari: ogni mobile è una base (letto, divano...) con parametri e 3-4 slot di parti a scelta. Le categorie sono solo etichette del catalogo | DECISA |
@@ -360,3 +360,8 @@ La fase 2 è il momento in cui "è già un gioco": tutto il resto è abbelliment
   - **Interfaccia**: sotto le 12 tinte c'è lo slider dei toni (pista a strisce con i 7 toni della tinta in uso). Lo slider cambia tutta la fila e anche il colore in uso (mobile in modifica o in mano, pennello). Sul telefono lo slider è alto 44 px ed è anche nel pannello "Modifica" (che resta fermo mentre si trascina).
   - **Salvataggio**: stessa versione 6; i colori non di casa si scrivono "salvia~5".
   - Verificato con Playwright su iPhone 13 e desktop (cassetto Colori, slider, pannello Modifica, pennello), console senza errori, `npm run build` con budget rispettato (279 comandi nella stanza di prova).
+- 2026-12-10 — **Tinte semplici.** Su richiesta di Alessio le 12 tinte pastello diventano 7 tinte semplici: rosso, arancione, giallo, verde, blu, viola e un neutro (grigio) che con lo slider va dal bianco al nero (Bianco, Grigio perla, Grigio chiaro, Grigio, Grigio scuro, Antracite, Nero).
+  - Il tono 3 (in mezzo) è la tinta piena; i toni chiari sono i pastelli, quelli scuri i colori profondi. Lo slider parte dalla tinta piena.
+  - **Stanze di prima**: i nomi vecchi ("salvia", "salvia~5", ...) si leggono come il colore nuovo più vicino (`toPaletteId` in `palette.ts`), anche per i mobili e il Deposito. Il catalogo e i colori di partenza della stanza usano i toni chiari, quindi l'aria pastello resta.
+  - I materiali fissi (legno, stoffa, terra, vaso: `NEUTRALS`) hanno un valore loro e non cambiano. I telai che erano "nocciola" ora sono arancione molto chiaro: se servono legno e marrone, si può aggiungere una tinta "marrone".
+  - Verificato con Playwright: una stanza salvata coi colori vecchi si carica convertita, telefono e desktop, console senza errori, build e budget rispettati.

@@ -5,7 +5,7 @@
 // della griglia. Niente geometria, niente stato "di passaggio" (es. il mobile in mano).
 import { DEFAULT_ROOM_COLORS, GRID_SIZE, SUB } from './constants';
 import { isRotation, type RoomColors, type Rotation, type Surface } from './grid';
-import { isPaletteId, type PaletteId } from './palette';
+import { toPaletteId, type PaletteId } from './palette';
 import { normalizeSpec } from './furniture/spec';
 import type { FurnitureSpec } from './furniture/types';
 
@@ -89,10 +89,10 @@ const V1_ITEMS: Record<string, Omit<FurnitureSpec, 'colors'>> = {
  * un colore).
  */
 const SIMPLE_BASES_V2: Record<string, { options: Record<string, string>; frame: PaletteId | 'fabric' }> = {
-  tavolo: { options: { forma: 'quadrato', gambe: 'quattro', piano: 'spesso', centrotavola: 'vaso' }, frame: 'nocciola' },
-  sedia: { options: { schienale: 'listelli', seduta: 'cuscino', braccioli: 'no' }, frame: 'nocciola' },
+  tavolo: { options: { forma: 'quadrato', gambe: 'quattro', piano: 'spesso', centrotavola: 'vaso' }, frame: 'arancione~1' },
+  sedia: { options: { schienale: 'listelli', seduta: 'cuscino', braccioli: 'no' }, frame: 'arancione~1' },
   libreria: { options: { larghezza: '2', altezza: 'alta', contenuto: 'libri', ante: 'nessuna' }, frame: 'fabric' },
-  pianta: { options: { tipo: 'foglie', vaso: 'tondo', altezza: 'media' }, frame: 'pesca' },
+  pianta: { options: { tipo: 'foglie', vaso: 'tondo', altezza: 'media' }, frame: 'arancione~1' },
 };
 
 /** Porta un mobile delle versioni 1-2 alle basi della versione 3 (gli altri restano com'erano). */
@@ -106,10 +106,11 @@ function upgradeSimpleBase(spec: FurnitureSpec): FurnitureSpec {
 /** Converte un mobile della versione 1 nelle scelte della versione 2. */
 function specFromV1(raw: Record<string, unknown>): FurnitureSpec | null {
   const { catalogId, color } = raw;
-  if (typeof catalogId !== 'string' || typeof color !== 'string' || !isPaletteId(color)) return null;
+  const fabric = typeof color === 'string' ? toPaletteId(color) : null;
+  if (typeof catalogId !== 'string' || !fabric) return null;
   const old = V1_ITEMS[catalogId];
   if (!old) return null;
-  return { ...old, options: { ...old.options }, colors: { fabric: color, frame: 'nocciola' } };
+  return { ...old, options: { ...old.options }, colors: { fabric, frame: 'arancione~1' } };
 }
 
 /** Legge le scelte di un mobile delle versioni 2-4 (i dettagli li controlla normalizeSpec). */
@@ -150,7 +151,9 @@ export function parseRoomDoc(data: unknown): RoomDoc | null {
   if (isObject(data.colors)) {
     for (const surface of Object.keys(colors) as Surface[]) {
       const c = data.colors[surface];
-      if (typeof c === 'string' && isPaletteId(c)) colors[surface] = c;
+      // Anche i nomi della tavolozza di prima (es. "salvia"): diventano il colore nuovo più vicino.
+      const id = typeof c === 'string' ? toPaletteId(c) : null;
+      if (id) colors[surface] = id;
     }
   }
 

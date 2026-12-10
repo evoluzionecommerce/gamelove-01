@@ -3,7 +3,7 @@
 // griglia (anche ruotata) e una "firma" per riconoscere due mobili uguali.
 // Niente disegno qui: la grafica sta in builder.ts.
 import { SUB } from '../constants';
-import { isPaletteId } from '../palette';
+import { toPaletteId } from '../palette';
 import { findBase } from './bases';
 import { isStyleId } from './styles';
 import type { BaseDef, Footprint, FurnitureSpec, OptionDef, StyleId } from './types';
@@ -42,8 +42,9 @@ export function normalizeSpec(raw: FurnitureSpec): FurnitureSpec | null {
     options[slot.id] = fallback?.id ?? slot.default;
   }
   const style = base.styled && isStyleId(raw.style) ? raw.style : NEUTRAL_STYLE;
-  const fabric = isPaletteId(raw.colors?.fabric ?? '') ? raw.colors.fabric : 'crema';
-  const frame = isPaletteId(raw.colors?.frame ?? '') ? raw.colors.frame : 'nocciola';
+  // Anche i nomi della tavolozza di prima (es. "salvia"): diventano il colore nuovo più vicino.
+  const fabric = toPaletteId(raw.colors?.fabric ?? '') ?? 'neutro~0';
+  const frame = toPaletteId(raw.colors?.frame ?? '') ?? 'arancione~1';
   return { base: base.id, options, style, colors: { fabric, frame } };
 }
 
