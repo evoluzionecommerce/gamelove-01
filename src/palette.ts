@@ -26,7 +26,9 @@ export const PALETTE = [
 
 /** Quanti toni ha ogni tinta. */
 export const SHADES = 7;
-const HOME = 3;
+/** Il tono in mezzo: la tinta piena (si scrive col solo nome della tinta). */
+export const HOME_SHADE = 3;
+const HOME = HOME_SHADE;
 /** Dove arrivano il tono più chiaro e il più scuro (luminosità OKLCH). */
 const LIGHTEST = 0.95;
 const DARKEST = 0.34;

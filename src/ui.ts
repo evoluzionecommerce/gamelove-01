@@ -14,7 +14,7 @@ import { CATALOG_CATEGORIES, type CategoryIcon } from './furniture/catalog';
 import { footprintOf, optionAllowed, specKey } from './furniture/spec';
 import { STYLE_IDS, STYLES } from './furniture/styles';
 import type { BaseDef, FurnitureSpec, OptionDef } from './furniture/types';
-import { PALETTE, SHADES, paletteColor, paletteCss, shadeOf, type HueId, type PaletteId, type Shade } from './palette';
+import { HOME_SHADE, PALETTE, SHADES, paletteColor, paletteCss, shadeOf, type HueId, type PaletteId, type Shade } from './palette';
 import type { EditInfo, MeasureLabel, Placement, PlacementState } from './placement';
 import type { Insets } from './view';
 import { isWallItem } from './walls';
@@ -946,10 +946,12 @@ function createThumbnailer(): Thumbnailer {
   };
 }
 
-// ---------- Tavolozza: 12 tinte e lo slider dei toni ----------
-// Le tinte si mostrano tutte nel tono scelto con lo slider (dal chiarissimo
-// allo scuro). Spostando lo slider cambia anche il colore che si sta usando
-// (mobile in modifica o in mano, pennello), così si vede subito sul mobile.
+// ---------- Tavolozza: le tinte e lo slider dei toni ----------
+// I pallini mostrano sempre le tinte piene e non cambiano mai: toccandone uno
+// si prende la tinta piena e lo slider torna in mezzo. Lo slider (dal chiaro
+// allo scuro) cambia il tono del colore che si sta usando (mobile in modifica
+// o in mano, pennello), così si vede subito sul mobile; la sua pista mostra i
+// toni della tinta in uso e il pomello il colore scelto.
 // Scegliendo un colore da fuori (un altro mobile) lo slider va sul suo tono.
 
 function createColorPicker(
@@ -964,7 +966,14 @@ function createColorPicker(
   for (const c of PALETTE) {
     const sw = document.createElement('button');
     sw.className = 'swatch';
-    sw.addEventListener('click', () => onPick(shadeOf(c.id, shade), false));
+    sw.style.setProperty('--swatch', paletteCss(c.id));
+    sw.title = c.name;
+    sw.setAttribute('aria-label', c.name);
+    sw.addEventListener('click', () => {
+      shade = HOME_SHADE;
+      hue = c.id;
+      onPick(c.id, false);
+    });
     grid.appendChild(sw);
     swatches.set(c.id, sw);
   }
@@ -982,20 +991,15 @@ function createColorPicker(
   row.insertAdjacentHTML('beforeend', `<span class="shade-end dark" aria-hidden="true"></span>`);
   el.append(grid, row);
 
-  let shade: Shade = 3;
+  let shade: Shade = HOME_SHADE;
   /** La tinta di cui lo slider mostra i toni (quella in uso, o l'ultima toccata). */
   let hue: HueId = 'verde';
   let current: PaletteId | null = null;
   let synced: PaletteId | null | undefined;
 
   const draw = () => {
-    for (const [id, sw] of swatches) {
-      const c = paletteColor(shadeOf(id, shade));
-      sw.style.setProperty('--swatch', paletteCss(c.id));
-      sw.title = c.name;
-      sw.setAttribute('aria-label', c.name);
-      sw.classList.toggle('active', current === c.id);
-    }
+    const currentHue = current ? paletteColor(current).hue : null;
+    for (const [id, sw] of swatches) sw.classList.toggle('active', currentHue === id);
     // La pista dello slider: i 7 toni della tinta, a strisce.
     const stops: string[] = [];
     for (let i = 0; i < SHADES; i++) {
