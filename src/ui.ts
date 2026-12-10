@@ -303,10 +303,17 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement): UI {
   const colors = document.createElement('div');
   colors.className = 'colors';
   colors.innerHTML = `<div class="colors-head"><span class="colors-title">Colori</span><span class="colors-key">P</span></div>`;
-  const picker = createColorPicker('swatches', (color, fromSlider) => {
-    placement.chooseColor(color);
-    if (!fromSlider) closeDrawer();
-  });
+  // Sul telefono il cassetto resta aperto dopo aver toccato una tinta (si
+  // sceglie ancora il tono) e si chiude quando si lascia lo slider, oppure
+  // toccando di nuovo la tinta già scelta (va bene la tinta piena).
+  const picker = createColorPicker(
+    'swatches',
+    (color) => placement.chooseColor(color),
+    (color) => {
+      if (color && !compactQuery.matches) placement.chooseColor(color);
+      else closeDrawer();
+    },
+  );
   const colorLabel = document.createElement('div');
   colorLabel.className = 'colors-label';
   colors.append(picker.el, colorLabel);
@@ -956,7 +963,9 @@ function createThumbnailer(): Thumbnailer {
 
 function createColorPicker(
   gridClass: string,
-  onPick: (color: PaletteId, fromSlider: boolean) => void,
+  onPick: (color: PaletteId) => void,
+  /** Scelta finita: lasciato lo slider (null) o toccata di nuovo la tinta già scelta. */
+  onDone: (again: PaletteId | null) => void = () => {},
 ): { el: HTMLDivElement; update(current: PaletteId | null): void } {
   const el = document.createElement('div');
   el.className = 'color-picker';
@@ -970,9 +979,13 @@ function createColorPicker(
     sw.title = c.name;
     sw.setAttribute('aria-label', c.name);
     sw.addEventListener('click', () => {
+      if (current === c.id) {
+        onDone(c.id);
+        return;
+      }
       shade = HOME_SHADE;
       hue = c.id;
-      onPick(c.id, false);
+      onPick(c.id);
     });
     grid.appendChild(sw);
     swatches.set(c.id, sw);
@@ -1017,9 +1030,13 @@ function createColorPicker(
       const next = shadeOf(paletteColor(current).hue, shade);
       current = next;
       synced = next;
-      onPick(next, true);
+      onPick(next);
     }
     draw();
+  });
+  // Lasciato lo slider: il tono è scelto.
+  slider.addEventListener('change', () => {
+    if (current) onDone(null);
   });
 
   draw();
@@ -1057,7 +1074,10 @@ function createCustomPanel(
   // stessa (così lo slider dei toni non si interrompe sotto il dito).
   const top = document.createElement('div');
   const bottom = document.createElement('div');
-  const picker = createColorPicker('panel-swatches', (color) => placement.chooseColor(color));
+  const picker = createColorPicker(
+    'panel-swatches',
+    (color) => placement.chooseColor(color),
+  );
   picker.el.classList.add('panel-picker');
   el.append(top, picker.el, bottom);
   document.body.appendChild(el);
