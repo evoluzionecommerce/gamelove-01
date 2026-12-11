@@ -354,6 +354,16 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
   const dockShop = makeDockButton(TOOL_ICONS.furniture, 'Mobili', 'shop');
   const dockDepot = makeDockButton(TOOL_ICONS.depot, 'Deposito', 'depot');
   const dockColors = makeDockButton(TOOL_ICONS.palette, 'Colori', 'colors');
+  // "Stanza": misure della stanza e Nuova stanza (sul telefono non stanno nella barra in alto).
+  const dockRoom = document.createElement('button');
+  dockRoom.className = 'dock-btn dock-room';
+  dockRoom.innerHTML = `${icon(ROOM_ICON_BODY)}<span>Stanza</span>`;
+  dockRoom.setAttribute('aria-label', 'Stanza: misure e nuova stanza');
+  dockRoom.addEventListener('click', () => {
+    if (roomPanel.shown()) roomPanel.close();
+    else roomPanel.open();
+  });
+  dock.appendChild(dockRoom);
   const dockCount = document.createElement('span');
   dockCount.className = 'dock-count';
   dockDepot.appendChild(dockCount);
@@ -401,6 +411,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
   const panel = createCustomPanel(placement, thumbnailer);
   // ---------- Misure della stanza ----------
   const roomPanel = createRoomSizePanel(placement, roomSize, () => {
+    dockRoom.classList.toggle('active', roomPanel.shown());
     closeDrawer();
     setHelpOpen(false);
     notifyLayout();
@@ -1462,7 +1473,8 @@ const ICON_ZOOM_IN = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidde
 const ICON_ZOOM_OUT = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 20 20M7.8 10.5h5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const ICON_LOOK = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="${paletteCss('blu~1')}" stroke="currentColor" stroke-width="1.8"/></svg>`;
 /** Misure della stanza: il pavimento visto dall'alto con le frecce delle misure. */
-const ICON_ROOM_SIZE = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="7" y="7" width="13" height="13" rx="1.5" fill="${paletteCss('blu~1')}" stroke="currentColor" stroke-width="1.8"/><path d="M7 3.5h13M7 2v3M20 2v3M3.5 7v13M2 7h3M2 20h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const ROOM_ICON_BODY = `<rect x="7" y="7" width="13" height="13" rx="1.5" fill="${paletteCss('blu~1')}" stroke="currentColor" stroke-width="1.8"/><path d="M7 3.5h13M7 2v3M20 2v3M3.5 7v13M2 7h3M2 20h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`;
+const ICON_ROOM_SIZE = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${ROOM_ICON_BODY}</svg>`;
 const ICON_NEW = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M13 11v6 M10 14h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1 0)"/></svg>`;
 
 export function createMemoryBar(actions: MemoryBarActions): MemoryBar {

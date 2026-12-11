@@ -1278,13 +1278,21 @@ body {
     display: none !important;
   }
 
-  /* "Nuova stanza" passa nel pannello delle misure: in alto non c'è posto per tutti i pulsanti */
-  .mem-new {
+  /* "Nuova stanza" e "Misure" passano nel pulsante "Stanza" in fondo: in alto
+     non c'è posto per tutti i pulsanti (e la barra non deve coprire il "?") */
+  .mem-new,
+  .mem-size,
+  .mem-sep {
     display: none !important;
   }
 
   .room-size .size-new {
     display: block;
+  }
+
+  /* Su desktop il pulsante "Stanza" in fondo non c'è (stanno nella barra in alto) */
+  .dock-room {
+    display: flex;
   }
 
   .compact-only {
