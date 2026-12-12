@@ -19,6 +19,8 @@ import type { EditInfo, MeasureLabel, Placement, PlacementState } from './placem
 import type { Insets } from './view';
 import { isWallItem } from './walls';
 import { CELL_CM, MODULE_CM, ROOM_MAX_CELLS, ROOM_MIN_CELLS, roomD, roomW } from './constants';
+import { euro, priceOf } from './scenarios/prices';
+import { ICON_BRIEF_BODY, ICON_MENU, createBriefPanel, type BriefActions, type BriefPanel } from './scenarios/scenarioUI';
 
 // ---------- Icone della barra delle azioni (disegnate da codice) ----------
 
@@ -128,6 +130,10 @@ export interface UI {
   onLayout(listener: () => void): void;
   /** Apre o chiude il pannello "Misure della stanza". */
   toggleRoomSize(): void;
+  /** Il pannello "Incarico" della modalità Scenari. */
+  brief: BriefPanel;
+  /** Modalità Scenari accesa o spenta: il pulsante "Stanza" in fondo diventa "Incarico" (`badge` = richieste fatte). */
+  setScenarioMode(on: boolean, badge?: string): void;
 }
 
 /** Cosa sa fare il pannello "Misure della stanza" (lo collega main.ts). */
@@ -138,9 +144,11 @@ export interface RoomSizeActions {
   end(): void;
   /** Ricomincia con una stanza vuota (sul telefono il pulsante sta qui, non nella barra in alto). */
   newRoom(): void;
+  /** Torna alla schermata di scelta della modalità (sul telefono il pulsante sta qui). */
+  menu(): void;
 }
 
-export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSize: RoomSizeActions): UI {
+export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSize: RoomSizeActions, briefActions: Omit<BriefActions, 'toggled'>): UI {
   const thumbnailer = createThumbnailer();
   const compactQuery = window.matchMedia(COMPACT_MEDIA);
   const sidePanelQuery = window.matchMedia(SIDE_PANEL_MEDIA);
@@ -359,9 +367,12 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
   dockRoom.className = 'dock-btn dock-room';
   dockRoom.innerHTML = `${icon(ROOM_ICON_BODY)}<span>Stanza</span>`;
   dockRoom.setAttribute('aria-label', 'Stanza: misure e nuova stanza');
+  // Negli Scenari le misure le decide il cliente: al loro posto c'è l'incarico.
+  let scenarioMode = false;
   dockRoom.addEventListener('click', () => {
-    if (roomPanel.shown()) roomPanel.close();
-    else roomPanel.open();
+    const p = scenarioMode ? brief : roomPanel;
+    if (p.shown()) p.close();
+    else p.open();
   });
   dock.appendChild(dockRoom);
   const dockCount = document.createElement('span');
@@ -373,7 +384,10 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
   let closeRoomPanel = () => {};
   function openDrawer(which: Drawer): void {
     drawer = which;
-    if (which) closeRoomPanel();
+    if (which) {
+      closeRoomPanel();
+      brief.close();
+    }
     if (which === 'shop') showTab(openTab === depotIndex ? lastShopTab : openTab);
     if (which === 'depot') {
       if (openTab !== depotIndex) lastShopTab = openTab;
@@ -411,10 +425,28 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
   const panel = createCustomPanel(placement, thumbnailer);
   // ---------- Misure della stanza ----------
   const roomPanel = createRoomSizePanel(placement, roomSize, () => {
-    dockRoom.classList.toggle('active', roomPanel.shown());
+    dockRoom.classList.toggle('active', roomPanel.shown() || brief.shown());
+    if (roomPanel.shown()) brief.close();
     closeDrawer();
     setHelpOpen(false);
     notifyLayout();
+  });
+  // ---------- Incarico del cliente (modalità Scenari) ----------
+  const brief = createBriefPanel({
+    ...briefActions,
+    toggled() {
+      dockRoom.classList.toggle('active', roomPanel.shown() || brief.shown());
+      if (brief.shown()) {
+        // Si legge l'incarico a mani libere: quello che hai in mano torna giù.
+        placement.putBackMoving();
+        placement.cancel();
+        placement.deselect();
+        roomPanel.close();
+        closeDrawer();
+        setHelpOpen(false);
+      }
+      notifyLayout();
+    },
   });
   closeRoomPanel = () => roomPanel.close();
   // ---------- Spostamento fine (10 cm) e distanze dai muri in cm ----------
@@ -451,6 +483,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
     if (state.editing && !wasEditing) {
       closeDrawer();
       roomPanel.close();
+      brief.close();
     }
     wasEditing = !!state.editing;
     document.body.classList.toggle('has-tool', state.tool !== 'idle');
@@ -496,7 +529,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
     let right = 12 + sr;
     if (compactQuery.matches) {
       bottom = dock.offsetHeight + 8;
-      for (const p of [panel, roomPanel]) {
+      for (const p of [panel, roomPanel, brief]) {
         if (!p.shown()) continue;
         if (sidePanelQuery.matches) right = p.el.offsetWidth + 20 + sr;
         else bottom = Math.max(bottom, p.el.offsetHeight + 8);
@@ -509,7 +542,7 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
   }
 
   const observer = new ResizeObserver(() => notifyLayout());
-  for (const el of [bar, dock, panel.el, roomPanel.el]) observer.observe(el);
+  for (const el of [bar, dock, panel.el, roomPanel.el, brief.el]) observer.observe(el);
   compactQuery.addEventListener('change', () => {
     closeDrawer();
     notifyLayout();
@@ -529,6 +562,21 @@ export function createUI(placement: Placement, canvas: HTMLCanvasElement, roomSi
     toggleRoomSize() {
       if (roomPanel.shown()) roomPanel.close();
       else roomPanel.open();
+    },
+    brief,
+    setScenarioMode(on, badge = '') {
+      if (on !== scenarioMode) {
+        scenarioMode = on;
+        roomPanel.close();
+        if (!on) brief.close();
+        document.body.classList.toggle('scenario', on);
+        dockRoom.innerHTML = on
+          ? `${icon(ICON_BRIEF_BODY)}<span>Incarico</span><span class="dock-count"></span>`
+          : `${icon(ROOM_ICON_BODY)}<span>Stanza</span>`;
+        dockRoom.setAttribute('aria-label', on ? 'Incarico: le richieste del cliente' : 'Stanza: misure e nuova stanza');
+      }
+      const count = dockRoom.querySelector('.dock-count');
+      if (count) count.textContent = badge;
     },
   };
 }
@@ -576,7 +624,8 @@ function createRoomSizePanel(placement: Placement, actions: RoomSizeActions, onT
       <div class="chips size-presets"></div>
     </div>
     <div class="custom-note size-note"></div>
-    <button class="custom-reset size-new">Nuova stanza: ricomincia da capo</button>`;
+    <button class="custom-reset size-new">Nuova stanza: ricomincia da capo</button>
+    <button class="custom-reset size-menu">Cambia modalità: libera o scenari</button>`;
   const rows = el.querySelector<HTMLDivElement>('.size-rows')!;
   const presets = el.querySelector<HTMLDivElement>('.size-presets')!;
   const note = el.querySelector<HTMLDivElement>('.size-note')!;
@@ -734,6 +783,10 @@ function createRoomSizePanel(placement: Placement, actions: RoomSizeActions, onT
     close();
     actions.newRoom();
   });
+  el.querySelector('.size-menu')!.addEventListener('click', () => {
+    close();
+    actions.menu();
+  });
   document.body.appendChild(el);
   return { el, open, close, shown: () => shown };
 }
@@ -749,7 +802,8 @@ function makeItemButton(thumbnailer: Thumbnailer, spec: FurnitureSpec, name: str
   // Misura in cm (un modulo = 80 cm); per le cose a parete conta solo la larghezza.
   const { width, depth } = footprintOf(spec);
   const size = isWallItem(spec) ? `${width * MODULE_CM} cm` : `${width * MODULE_CM}x${depth * MODULE_CM}`;
-  btn.innerHTML = `<img alt="" draggable="false" /><span class="name"></span><span class="size">${size}</span>`;
+  // Il prezzo si vede solo negli Scenari (body.scenario, vedi style.css).
+  btn.innerHTML = `<img alt="" draggable="false" /><span class="name"></span><span class="size">${size}</span><span class="price">${euro(priceOf(spec))}</span>`;
   btn.querySelector('img')!.src = thumbnailer.render(spec);
   btn.querySelector('.name')!.textContent = name;
   return btn;
@@ -1381,7 +1435,7 @@ function panelHtml(
       <img src="${preview}" alt="" draggable="false" />
       <div>
         <div class="custom-name">${base.name}</div>
-        <div class="custom-sub">${info.customized ? 'personalizzato' : 'come da catalogo'}</div>
+        <div class="custom-sub">${info.customized ? 'personalizzato' : 'come da catalogo'}<span class="price"> · ${euro(priceOf(spec))}</span></div>
       </div>
       <button class="custom-close" data-close title="Chiudi (E)" aria-label="Chiudi">×</button>
     </div>`);
@@ -1450,6 +1504,10 @@ export interface MemoryBarActions {
   roomSize(): void;
   /** Passa al modo "Guarda": telecamera bassa, con la prospettiva. */
   look(): void;
+  /** Torna alla schermata di scelta della modalità. */
+  menu(): void;
+  /** Apre o chiude l'incarico del cliente (solo negli Scenari). */
+  brief(): void;
 }
 
 export interface MemoryBar {
@@ -1457,6 +1515,10 @@ export interface MemoryBar {
   update(canUndo: boolean, canRedo: boolean): void;
   /** Mostra per un attimo la scritta "Salvato". */
   flashSaved(): void;
+  /** Negli Scenari: quante richieste sono fatte (es. "3/6"), accanto a "Incarico". */
+  setBriefBadge(text: string): void;
+  /** Negli Scenari "Nuova stanza" diventa "Ricomincia" (lo scenario da capo). */
+  setScenario(on: boolean): void;
 }
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -1492,14 +1554,26 @@ export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
     return btn;
   };
 
+  // Il menu (scelta della modalità): sul telefono sta nel pannello "Stanza" o "Incarico".
+  makeButton(ICON_MENU, 'Menu', 'Torna al menu: modalità libera o scenari', actions.menu).classList.add('mem-menu');
+  const sep0 = document.createElement('span');
+  sep0.className = 'mem-sep';
+  bar.appendChild(sep0);
   const undoBtn = makeButton(ICON_UNDO, 'Annulla', `Annulla (${MOD}+Z)`, actions.undo);
   const redoBtn = makeButton(ICON_REDO, 'Ripeti', `Ripeti (${MOD}+Shift+Z)`, actions.redo);
   const sep = document.createElement('span');
   sep.className = 'mem-sep';
   bar.appendChild(sep);
   // Sul telefono "Nuova stanza" sta nel pannello delle misure (in alto non c'è posto per tutti).
-  makeButton(ICON_NEW, 'Nuova stanza', 'Ricomincia con una stanza vuota', actions.newRoom).classList.add('mem-new');
+  const newBtn = makeButton(ICON_NEW, 'Nuova stanza', 'Ricomincia con una stanza vuota', actions.newRoom);
+  newBtn.classList.add('mem-new');
   makeButton(ICON_ROOM_SIZE, 'Misure', 'Misure della stanza: larghezza e profondità in cm', actions.roomSize).classList.add('mem-size');
+  // Negli Scenari al posto delle misure (le decide il cliente) c'è l'incarico.
+  const briefBtn = makeButton(`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${ICON_BRIEF_BODY}</svg>`, 'Incarico', 'Le richieste del cliente e la consegna', actions.brief);
+  briefBtn.classList.add('mem-brief');
+  const briefBadge = document.createElement('span');
+  briefBadge.className = 'mem-badge';
+  briefBtn.appendChild(briefBadge);
   const sep2 = document.createElement('span');
   sep2.className = 'mem-sep';
   bar.appendChild(sep2);
@@ -1530,6 +1604,14 @@ export function createMemoryBar(actions: MemoryBarActions): MemoryBar {
       saved.classList.add('show');
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => saved.classList.remove('show'), 1200);
+    },
+    setBriefBadge(text) {
+      briefBadge.textContent = text;
+    },
+    setScenario(on) {
+      newBtn.querySelector('span')!.textContent = on ? 'Ricomincia' : 'Nuova stanza';
+      newBtn.title = on ? 'Ricomincia lo scenario dalla stanza vuota' : 'Ricomincia con una stanza vuota';
+      newBtn.setAttribute('aria-label', on ? 'Ricomincia' : 'Nuova stanza');
     },
   };
 }
